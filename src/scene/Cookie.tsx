@@ -66,6 +66,16 @@ const BLUSH = new THREE.MeshStandardMaterial({ color: '#f07f86', roughness: 0.7,
 const FRECKLE = new THREE.MeshStandardMaterial({ color: '#7a3d1c', roughness: 0.7 })
 const SHINE = new THREE.MeshBasicMaterial({ color: '#ffffff' })
 const MOUTH_IN = new THREE.MeshStandardMaterial({ color: '#5a1f1c', roughness: 0.6, side: THREE.DoubleSide })
+// ✨ 새 꾸미기 재질
+const SHADE = new THREE.MeshStandardMaterial({ color: '#111018', roughness: 0.15, metalness: 0.6 })
+const GOGGLE = new THREE.MeshStandardMaterial({ color: '#ff9a3c', roughness: 0.1, metalness: 0.3, emissive: '#ff6a00', emissiveIntensity: 0.25 })
+const STRAP = new THREE.MeshStandardMaterial({ color: '#25233a', roughness: 0.7 })
+const HALO = new THREE.MeshStandardMaterial({ color: '#fff3b0', emissive: '#ffd84a', emissiveIntensity: 2.2, toneMapped: false })
+const DIAMOND = new THREE.MeshStandardMaterial({ color: '#d6f1ff', roughness: 0.12, metalness: 0.35, emissive: '#9fd8ff', emissiveIntensity: 0.18 })
+const COSMIC = new THREE.MeshStandardMaterial({ color: '#3a3c78', roughness: 0.35, metalness: 0.3, emissive: '#2a1a6a', emissiveIntensity: 0.35 })
+const GOLD_DOUGH = new THREE.MeshStandardMaterial({ color: '#e6b422', roughness: 0.3, metalness: 0.55 })
+/** 특별한 반죽은 반짝이는 재질 */
+const SPECIAL_DOUGH: Partial<Record<Look['dough'], THREE.Material>> = { diamond: DIAMOND, cosmic: COSMIC, gold: GOLD_DOUGH }
 
 // 몸 비율: 큰 머리 + 짧고 통통한 몸 (2.5등신 쯤)
 const BODY_Y = 0.33
@@ -173,6 +183,30 @@ function Face({ look }: { look: FaceLook }) {
           <sphereGeometry args={[0.032, 12, 10]} />
         </mesh>
       )}
+      {look.extra === 'shades' && (
+        // 🕶️ 선글라스: 까만 렌즈
+        <group position={[0, EY, onHead(EX, EY) + 0.014]}>
+          {[-EX, EX].map((x) => (
+            <mesh key={x} position={[x, 0, 0]} scale={[1.15, 0.85, 0.35]} material={SHADE}>
+              <sphereGeometry args={[0.052, 14, 10]} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.012, 0.006]} material={SHADE}>
+            <boxGeometry args={[0.07, 0.012, 0.01]} />
+          </mesh>
+        </group>
+      )}
+      {look.extra === 'goggles' && (
+        // 🥽 스키 고글: 머리를 감는 끈 + 주황 렌즈
+        <group position={[0, EY + 0.01, 0]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]} scale={[HEAD_SX * 1.01, HEAD_SZ * 1.04, 1]} material={STRAP}>
+            <torusGeometry args={[HEAD_R, 0.018, 6, 28]} />
+          </mesh>
+          <mesh position={[0, 0, onHead(0, EY) + 0.02]} scale={[1, 0.55, 0.35]} material={GOGGLE}>
+            <sphereGeometry args={[0.13, 18, 12]} />
+          </mesh>
+        </group>
+      )}
       {look.extra === 'glasses' && (
         <group position={[0, EY, onHead(EX, EY) + 0.012]}>
           {[-EX, EX].map((x) => (
@@ -230,7 +264,7 @@ export function Cookie({
     const l = custom ? cleanLook(custom, seed) : defaultLook(seed)
     return {
       ...l,
-      dough: paint(DOUGHS[l.dough].color, 0.8),
+      dough: SPECIAL_DOUGH[l.dough] ?? paint(DOUGHS[l.dough].color, 0.8),
       scarf: paint(l.scarf),
       hatMat: l.hat === 'santa' ? paint('#c62a24') : paint(l.hatColor),
       buttons: [0, 1, 2].map(() => paint(PALETTE[Math.floor(r() * PALETTE.length)], 0.35)),
@@ -397,6 +431,7 @@ export function Cookie({
           </mesh>
         ))}
       </group>
+      {look.aura !== 'none' && <Aura kind={look.aura} seed={seed} />}
       <group ref={posed}>
       <group ref={sled} position={[0, -0.02, -0.05]} visible={false}>
         <Sled />
@@ -482,6 +517,22 @@ export function Cookie({
                 <mesh position={[0, -0.15, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, BODY_Z * 1.05, 1]} material={ICING}>
                   <torusGeometry args={[BODY_R * 0.78, 0.035, 8, 24]} />
                 </mesh>
+              </>
+            )}
+            {look.outfit === 'hoodie' && (
+              <>
+                {/* 등 뒤로 넘긴 후드 + 앞주머니 + 끈 */}
+                <mesh position={[0, 0.13, -BODY_R * BODY_Z - 0.02]} rotation={[0.5, 0, 0]} scale={[1, 0.8, 0.7]} material={look.scarf} castShadow>
+                  <sphereGeometry args={[0.13, 14, 10]} />
+                </mesh>
+                <mesh position={[0, -0.07, onBody(0, -0.07) + 0.012]} scale={[1, 1, 0.25]} material={look.scarf}>
+                  <boxGeometry args={[0.2, 0.08, 0.06]} />
+                </mesh>
+                {[-1, 1].map((sx) => (
+                  <mesh key={sx} position={[sx * 0.035, 0.07, onBody(sx * 0.035, 0.07) + 0.02]} material={ICING}>
+                    <cylinderGeometry args={[0.006, 0.006, 0.09, 5]} />
+                  </mesh>
+                ))}
               </>
             )}
             {look.outfit === 'tux' && (
@@ -688,6 +739,26 @@ export function Cookie({
                 </mesh>
               </group>
             )}
+            {/* 🧢 거꾸로 볼캡: 챙이 뒤로 */}
+            {look.hat === 'cap' && (
+              <group position={[0, 0.05, 0]} rotation={[-0.1, 0, 0]}>
+                <mesh material={look.hatMat} scale={[1.03, 0.78, 0.98]} castShadow>
+                  <sphereGeometry args={[0.17, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                </mesh>
+                <mesh position={[0, 0.005, -0.2]} scale={[1, 1, 1.25]} material={look.hatMat}>
+                  <cylinderGeometry args={[0.1, 0.1, 0.012, 16, 1, false, Math.PI / 2, Math.PI]} />
+                </mesh>
+                <mesh position={[0, 0.135, 0]} material={look.hatMat}>
+                  <sphereGeometry args={[0.02, 8, 6]} />
+                </mesh>
+              </group>
+            )}
+            {/* 😇 천사 고리: 머리 위에 떠 있는 빛나는 고리 */}
+            {look.hat === 'halo' && (
+              <mesh position={[0, 0.27, -0.01]} rotation={[Math.PI / 2 - 0.15, 0, 0]} material={HALO}>
+                <torusGeometry args={[0.12, 0.018, 8, 28]} />
+              </mesh>
+            )}
             {look.hat === 'crown' && (
               <group position={[0, 0.13, 0]}>
                 <mesh material={GOLD} castShadow>
@@ -775,6 +846,68 @@ export function Cookie({
           <div ref={bubble} className="bubble" />
           <div ref={pop} className="emote-pop" />
         </Html>
+      )}
+    </group>
+  )
+}
+
+// ✨ 오라: 쿠키 둘레를 도는 작은 반짝이들. 사람이 여럿이라 조각 수는 적게 (12개 안쪽)
+type AuraKind = Exclude<Look['aura'], 'none'>
+const AURA_MAT = (c: string, glow = 1.6) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: glow, toneMapped: false, transparent: true, opacity: 0.9, depthWrite: false })
+const AURA_SPEC: Record<AuraKind, { n: number; mats: THREE.Material[]; geo: THREE.BufferGeometry; r: number; motion: 'orbit' | 'rise' | 'ring' | 'wave' }> = {
+  snow: { n: 8, mats: [AURA_MAT('#e8f6ff', 1.2)], geo: new THREE.OctahedronGeometry(0.035, 0), r: 0.45, motion: 'orbit' },
+  heart: { n: 7, mats: [AURA_MAT('#ff6f9f'), AURA_MAT('#ffb3cb')], geo: new THREE.SphereGeometry(0.035, 8, 6), r: 0.38, motion: 'rise' },
+  star: { n: 10, mats: [AURA_MAT('#ffe27a', 2)], geo: new THREE.OctahedronGeometry(0.03, 0), r: 0.5, motion: 'ring' },
+  flame: { n: 10, mats: [AURA_MAT('#ff7a1a', 2.4), AURA_MAT('#ffc23c', 2.4)], geo: new THREE.ConeGeometry(0.04, 0.12, 6), r: 0.33, motion: 'rise' },
+  aurora: { n: 12, mats: ['#5affc8', '#5ab8ff', '#b77bff'].map((c) => AURA_MAT(c, 1.8)), geo: new THREE.BoxGeometry(0.025, 0.22, 0.025), r: 0.52, motion: 'wave' },
+  planet: { n: 3, mats: [AURA_MAT('#ffb36b', 0.9), AURA_MAT('#7fc4ff', 0.9), AURA_MAT('#c99bff', 0.9)], geo: new THREE.SphereGeometry(0.07, 14, 10), r: 0.6, motion: 'orbit' },
+  legend: { n: 12, mats: [AURA_MAT('#ffd23f', 2.6), AURA_MAT('#fff6c8', 2.6)], geo: new THREE.OctahedronGeometry(0.04, 0), r: 0.55, motion: 'ring' },
+}
+const RING_MAT = AURA_MAT('#ffd23f', 2)
+function Aura({ kind, seed }: { kind: AuraKind; seed: number }) {
+  const g = useRef<THREE.Group>(null)
+  const spec = AURA_SPEC[kind]
+  useFrame(({ clock }) => {
+    const grp = g.current
+    if (!grp) return
+    const t = clock.elapsedTime + seed
+    grp.children.forEach((m, i) => {
+      if (m.userData.ring) {
+        m.rotation.z = t * 0.6
+        return
+      }
+      const k = i / spec.n
+      const a = k * Math.PI * 2
+      if (spec.motion === 'orbit') {
+        const aa = a + t * (kind === 'planet' ? 0.9 : 0.7)
+        m.position.set(Math.cos(aa) * spec.r, 0.65 + Math.sin(t * 1.3 + i) * (kind === 'planet' ? 0.25 : 0.35), Math.sin(aa) * spec.r)
+        m.rotation.y = t * 2
+      } else if (spec.motion === 'rise') {
+        const u = (t * 0.45 + k) % 1 // 0→1 올라가며 사라진다
+        const aa = a + i * 1.7
+        m.position.set(Math.cos(aa) * spec.r * (1 - u * 0.4), 0.1 + u * 1.15, Math.sin(aa) * spec.r * (1 - u * 0.4))
+        m.scale.setScalar(Math.sin(u * Math.PI) * 1.2 + 0.05)
+      } else if (spec.motion === 'ring') {
+        const aa = a + t * 0.8
+        m.position.set(Math.cos(aa) * spec.r, 0.08 + Math.sin(t * 3 + i * 2) * 0.05, Math.sin(aa) * spec.r)
+        m.rotation.y = t * 3
+        m.scale.setScalar(0.8 + Math.sin(t * 5 + i) * 0.35)
+      } else {
+        const aa = a + t * 0.35
+        m.position.set(Math.cos(aa) * spec.r, 0.55 + Math.sin(t * 1.6 + i * 0.9) * 0.3, Math.sin(aa) * spec.r)
+        m.scale.y = 0.7 + Math.sin(t * 2 + i) * 0.5
+      }
+    })
+  })
+  return (
+    <group ref={g}>
+      {Array.from({ length: spec.n }, (_, i) => (
+        <mesh key={i} geometry={spec.geo} material={spec.mats[i % spec.mats.length]} />
+      ))}
+      {(kind === 'legend' || kind === 'star') && (
+        <mesh userData={{ ring: true }} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]} material={RING_MAT}>
+          <ringGeometry args={[spec.r - 0.03, spec.r, 40]} />
+        </mesh>
       )}
     </group>
   )

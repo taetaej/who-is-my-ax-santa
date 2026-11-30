@@ -3,7 +3,9 @@
 // 등수와 선물 이름(TIERS)은 src/treasure.ts — 모두에게 공개되는 정보라 화면에도 실린다.
 // 어려운 자리일수록 높은 등수. 자리 id 는 바꾸지 말 것 (DB 에 저장).
 
-export const REAL: Readonly<Record<string, 1 | 2 | 3 | 4>> = {
+// ⚠️ 저장소가 공개라 아래 목록은 누구나 볼 수 있다. 실제 정답은 Vercel 환경변수 TREASURE_REAL 에 JSON 으로 두면 그걸 쓴다.
+//    예) {"s07":1,"s12":2,...}  (아래 목록은 환경변수가 없을 때·개발용)
+const DEFAULT_REAL: Readonly<Record<string, 1 | 2 | 3 | 4>> = {
   // 🥇 1등 (1명): 가장 어려운 곳
   s38: 1, // 🌲 우편함 뒤쪽 숲 나무 (높이 매달린 오너먼트)
   // 🥈 2등 (2명)
@@ -23,6 +25,19 @@ export const REAL: Readonly<Record<string, 1 | 2 | 3 | 4>> = {
   s31: 4, // 🎂 파티 테이블 뒤
   s33: 4, // 🎅 입구 왼쪽 등불 기둥 안쪽 눈더미
 }
+
+function fromEnv(): Record<string, 1 | 2 | 3 | 4> | null {
+  try {
+    const v = JSON.parse(process.env.TREASURE_REAL ?? '') as unknown
+    if (!v || typeof v !== 'object') return null
+    const out: Record<string, 1 | 2 | 3 | 4> = {}
+    for (const [k, t] of Object.entries(v)) if (/^s\d{2}$/.test(k) && (t === 1 || t === 2 || t === 3 || t === 4)) out[k] = t
+    return Object.keys(out).length ? out : null
+  } catch {
+    return null
+  }
+}
+export const REAL: Readonly<Record<string, 1 | 2 | 3 | 4>> = fromEnv() ?? DEFAULT_REAL
 
 // 꽝을 열면 나오는 한마디 (자리마다 정해진 하나)
 export const DUD_LINES = [

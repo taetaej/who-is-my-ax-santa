@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { RecordBoard } from './Boards'
+import { recordStore } from './game'
+import { TextSign } from './TextSign'
 import { M } from './materials'
 import { Snowman } from './props'
 import { SpotLabel } from './Spots'
@@ -320,7 +322,56 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
       ))}
       <SpotLabel position={[label.x, SLED.h + 3.6, label.z]} text="🛷 AX 썰매 레이스 · 여럿이 같이!" />
       <SpotLabel position={[gate.x, 1.4, gate.z]} text="🛷 타는 곳 · 🪜 계단으로" />
+      {boards && <RecordFlags />}
       {boards && <RecordBoard kind="sled" footer="Space 연타 · ←→ 줄 고르기 · 쿵쿵 범퍼카!" position={[board.x, 0, board.z]} rotation={0.2} />}
     </group>
+  )
+}
+
+// 🚩 기록 깃발: 썰매 길 옆, 1위·내 바로 위 사람·내 최고 기록 자리에 이름 깃발. 내려오면서 "저기까지!" 가 보인다
+const FLAG_KIND = {
+  king: { bg: '#c9962a', w: SLED.track + 0.8, mat: new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.4, metalness: 0.4 }) },
+  above: { bg: '#3a56b8', w: SLED.track + 2.2, mat: new THREE.MeshStandardMaterial({ color: '#5a8cff', roughness: 0.6 }) },
+  mine: { bg: '#2e8a4f', w: SLED.track + 3.6, mat: new THREE.MeshStandardMaterial({ color: '#4fd17a', roughness: 0.6 }) },
+} as const
+function RecordFlags() {
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const on = () => bump((n) => n + 1)
+    recordStore.listeners.add(on)
+    return () => void recordStore.listeners.delete(on)
+  }, [])
+  const b = recordStore.boards.sled
+  if (!b?.top.length) return null
+  const king = b.top[0]
+  const me = b.mine
+  const above = me && me.rank > 2 ? b.all?.[me.rank - 2] : null
+  const flags: { key: keyof typeof FLAG_KIND; text: string; best: number }[] = [
+    { key: 'king', text: `👑 ${king.name} ${king.best.toFixed(1)}m`, best: king.best },
+    ...(above ? [{ key: 'above' as const, text: `🎯 ${above.rank}위 ${above.name} ${above.best.toFixed(1)}m`, best: above.best }] : []),
+    ...(me && !king.me ? [{ key: 'mine' as const, text: `🏁 내 최고 ${me.best.toFixed(1)}m`, best: me.best }] : []),
+  ]
+  return (
+    <>
+      {flags.map((f) => {
+        const k = FLAG_KIND[f.key]
+        const p = sledPoint(f.best, k.w)
+        const y = groundY(p.x, p.z)
+        return (
+          <group key={f.key} position={[p.x, y, p.z]} rotation={[0, SLED_ROT + Math.PI, 0]}>
+            <mesh position={[0, 0.75, 0]} material={POLE}>
+              <cylinderGeometry args={[0.03, 0.03, 1.5, 6]} />
+            </mesh>
+            <mesh position={[0, 1.5, 0]} material={k.mat}>
+              <sphereGeometry args={[0.06, 10, 8]} />
+            </mesh>
+            {/* 앞뒤 두 장 (내려오는 사람·밑에서 구경하는 사람 둘 다 보이게) */}
+            {[0, Math.PI].map((r) => (
+              <TextSign key={r} lines={[{ text: f.text, size: 0.13, color: '#ffffff', weight: 900, kr: true }]} w={1.3} h={0.3} position={[0, 1.25, r ? -0.02 : 0.02]} rotation={[0, r, 0]} bg={k.bg} radius={0.06} glow />
+            ))}
+          </group>
+        )
+      })}
+    </>
   )
 }

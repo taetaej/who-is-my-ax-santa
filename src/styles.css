@@ -801,11 +801,11 @@ button:focus-visible { box-shadow: var(--ring); }
 /* ⬆️ 레벨업 */
 .level-up {
   position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 8; pointer-events: none; text-align: center;
-  font-family: var(--font-display); animation: lvl 2.6s ease-out forwards;
+  font-family: var(--font-display); animation: lvl 5s ease-out forwards;
 }
 .level-up span { display: block; font-size: 22px; font-weight: 900; color: #fff; letter-spacing: 4px; text-shadow: 0 2px 12px rgba(120, 60, 255, 0.8); }
 .level-up b { display: block; font-size: 52px; font-weight: 900; color: #ffe27a; text-shadow: 0 4px 24px rgba(255, 160, 60, 0.9); }
-@keyframes lvl { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 25% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%); } }
+@keyframes lvl { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 25% { transform: translate(-50%, -50%) scale(1); } 88% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%); } }
 @media (max-width: 640px) {
   .xp-hud { top: auto; bottom: 120px; right: 8px; }
   .xp-bar { width: 70px; }
@@ -1372,3 +1372,26 @@ input[type='range'] { background: transparent; border: 0; box-shadow: none; }
   .podium { gap: 6px; }
   .podium-info strong { font-size: 13px; }
 }
+
+/* 🎁 레벨업 보상 카드 (등급 색) */
+.loot { --rc: #5aa9ff; margin: 10px auto 0; padding: 10px 16px 12px; border-radius: 16px; min-width: 240px; max-width: 86vw; background: linear-gradient(160deg, rgba(20, 22, 48, 0.88), rgba(40, 30, 80, 0.88)); border: 2px solid var(--rc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--rc) 25%, transparent), 0 0 32px color-mix(in srgb, var(--rc) 70%, transparent); animation: loot-in 0.6s 0.5s both cubic-bezier(.2, 1.6, .4, 1); }
+.loot small { display: block; font-size: 12px; font-weight: 900; letter-spacing: 1px; color: var(--rc); margin-bottom: 4px; }
+.loot i { display: block; font-style: normal; font-size: 18px; font-weight: 900; color: #fff; line-height: 1.5; }
+.loot.r-rare { --rc: #5aa9ff; }
+.loot.r-epic { --rc: #c07bff; }
+.loot.r-legend { --rc: #ffc93c; background: linear-gradient(160deg, rgba(60, 36, 8, 0.9), rgba(90, 40, 90, 0.9)); }
+@keyframes loot-in { 0% { opacity: 0; transform: rotateY(90deg) scale(0.7); } 100% { opacity: 1; transform: none; } }
+/* 🎖️ 등급 칩 (꾸미기 창) */
+.chip-btn .rar { font-style: normal; font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 6px; margin-left: 4px; color: #fff; vertical-align: 1px; }
+.rar.r-rare { background: #3d8bff; }
+.rar.r-epic { background: #9a4dff; }
+.rar.r-legend { background: linear-gradient(90deg, #ff9a2e, #ffcf3c); color: #4a2a00; }
+.look-next { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--muted, #8a7f76); }
+.look-next b { color: #c07b1a; }
+
+/* 🛷 썰매 실시간 거리·목표 */
+.sled-goal { margin-top: 8px; font-size: 14px; font-weight: 800; color: #fff; background: rgba(20, 24, 60, 0.6); padding: 5px 12px; border-radius: 12px; display: inline-block; }
+.sled-live { position: fixed; left: 50%; top: 16%; transform: translateX(-50%); z-index: 7; pointer-events: none; text-align: center; font-family: var(--font-display); color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55); }
+.sled-live b { display: block; font-size: 46px; font-weight: 900; color: #ffe27a; line-height: 1; }
+.sled-live span { display: inline-block; margin-top: 6px; font-size: 15px; font-weight: 800; background: rgba(20, 24, 60, 0.6); padding: 4px 12px; border-radius: 12px; }
+.sled-live em { font-style: normal; color: #7dffb0; }

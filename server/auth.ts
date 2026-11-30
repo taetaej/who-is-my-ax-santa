@@ -4,8 +4,10 @@ import { promisify } from 'node:util'
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>
 
 export const PIN_RE = /^\d{4}$/
-export const MAX_FAILS = 5 // [미정] PRD 5.1 — 임시값
-export const LOCK_MINUTES = 5 // [미정] PRD 5.1 — 임시값
+export const MAX_FAILS = 5 // 이만큼 틀릴 때마다 잠긴다
+export const LOCK_MINUTES = 5
+/** 🔒 잠기는 시간 (분): 5번 → 5분, 10번 → 1시간, 15번부터 → 하루씩. 4자리 PIN 을 다 넣어 보려면 몇 년이 걸린다 */
+export const lockMinutes = (fails: number) => (fails >= 15 ? 24 * 60 : fails >= 10 ? 60 : LOCK_MINUTES)
 
 export async function hashPin(pin: string): Promise<string> {
   const salt = randomBytes(16)

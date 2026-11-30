@@ -1,17 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { AMMO_MAX, HP_MAX, XP_GAIN, XP_LABEL, type XpKind } from '../gameRules'
-import { game, xpStore } from '../scene/game'
+import { game, recordStore, xpStore } from '../scene/game'
 import { POWER_INFO, buff, buffOn, nowSec } from '../scene/powerups'
-import { DOUGHS, EXTRAS, HATS, OUTFITS, unlocksAt } from '../look'
-
-/** 이 레벨에 열리는 꾸미기 이름들 */
-const unlockNames = (lv: number) =>
-  unlocksAt(lv).map((k) => {
-    const [kind, key] = k.split(':')
-    const label = kind === 'hat' ? HATS[key as keyof typeof HATS] : kind === 'extra' ? EXTRAS[key as keyof typeof EXTRAS] : kind === 'outfit' ? OUTFITS[key as keyof typeof OUTFITS] : DOUGHS[key as keyof typeof DOUGHS]?.label
-    return typeof label === 'string' ? label : key
-  })
+import { RARITY_LABEL, nextItemLevel, rarityOf, unlockName, unlocksAt } from '../look'
 import { snow } from '../scene/snowball'
 
 // 🎮 놀이 화면: ⭐ 레벨·XP 바 (오른쪽 위), ❤️ 체력·⚪ 눈덩이·💪 모으기 (눈싸움할 때), 😵 기절 화면, ⛄ 눈굴리기 시계, 레벨업 축하
@@ -26,6 +18,7 @@ type View = {
   koBy: string
   roll: { left: number; cm: number } | null
   mash: { power: number; left: number; taps: number } | null
+  sled: { dist: number; next: { name: string; best: number } | null; mine: number | null } | null
   buff: { icon: string; name: string; left: number; shots: number } | null
 }
 
@@ -39,6 +32,7 @@ const read = (): View => ({
   koBy: game.koBy,
   roll: game.roll ? { left: Math.ceil(game.roll.left), cm: game.roll.cm } : null,
   mash: game.sledCharge ? { ...game.sledCharge } : null,
+  sled: game.sledLive ? { ...game.sledLive } : null,
   buff:
     buff.kind && buffOn(buff.kind)
       ? { icon: POWER_INFO[buff.kind].icon, name: POWER_INFO[buff.kind].name, left: Math.ceil(buff.until - nowSec()), shots: buff.shots }
@@ -82,7 +76,7 @@ export function GameHud({ show, guest = false, onRank }: { show: boolean; guest?
       const now = b.mine?.lv
       if (before && now && now > before) {
         setLevelUp(now)
-        setTimeout(() => alive && setLevelUp(null), 4200)
+        setTimeout(() => alive && setLevelUp(null), 5200)
       }
     }
     const load = () => void api.xp().then(apply).catch(() => {})
@@ -177,6 +171,19 @@ export function GameHud({ show, guest = false, onRank }: { show: boolean; guest?
             <i style={{ width: `${v.mash.power * 100}%` }} />
           </div>
           <div className="mash-taps">{v.mash.taps}번</div>
+          <SledGoal />
+        </div>
+      )}
+      {show && v.sled && (
+        <div className="sled-live" role="status">
+          <b>{v.sled.dist.toFixed(1)}m</b>
+          {v.sled.next ? (
+            <span>
+              🎯 {v.sled.next.name}님 {v.sled.next.best.toFixed(1)}m 까지 <em>{(v.sled.next.best - v.sled.dist).toFixed(1)}m</em>
+            </span>
+          ) : (
+            <span>👑 지금 1위 페이스!!</span>
+          )}
         </div>
       )}
       {v.ko > 0 && (
@@ -193,9 +200,33 @@ export function GameHud({ show, guest = false, onRank }: { show: boolean; guest?
         <div className="level-up" role="status">
           <span>LEVEL UP!</span>
           <b>⭐ Lv.{levelUp}</b>
-          {unlockNames(levelUp).length > 0 && <em>🔓 새 꾸미기: {unlockNames(levelUp).join(', ')} · 🎨 꾸미기에서 입어 보세요</em>}
+          {unlocksAt(levelUp).length > 0 && (
+            <div className={`loot r-${rarityOf(levelUp)}`}>
+              <small>🎁 {RARITY_LABEL[rarityOf(levelUp)]} 보상 획득!</small>
+              {unlocksAt(levelUp).map((k) => (
+                <i key={k}>{unlockName(k)}</i>
+              ))}
+            </div>
+          )}
+          <em>{nextItemLevel(levelUp) ? `🎨 꾸미기에서 입어 보세요 · 다음 아이템은 Lv.${nextItemLevel(levelUp)}` : '🎨 꾸미기에서 입어 보세요'}</em>
         </div>
       )}
     </>
+  )
+}
+
+/** 🛷 출발 전에 보여 주는 목표: 1위와 내 최고, 바로 위 사람 */
+function SledGoal() {
+  const b = recordStore.boards.sled
+  if (!b?.top.length) return <div className="sled-goal">🏁 첫 기록의 주인공이 되어 보세요!</div>
+  const king = b.top[0]
+  const me = b.mine
+  const above = me && me.rank > 1 ? b.all?.[me.rank - 2] : null
+  return (
+    <div className="sled-goal">
+      {king.me ? `👑 지금 1위는 나! ${king.best.toFixed(1)}m 지키기` : `👑 1위 ${king.name} ${king.best.toFixed(1)}m`}
+      {me && !king.me && ` · 내 최고 ${me.best.toFixed(1)}m (${me.rank}위)`}
+      {above && above.rank > 1 && ` · 🎯 ${above.rank}위 ${above.name} ${above.best.toFixed(1)}m`}
+    </div>
   )
 }

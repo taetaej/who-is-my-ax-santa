@@ -136,6 +136,16 @@ function Hat({ look, front }: { look: Look; front: boolean }) {
           <path d="M72 28 L78 14 L72 15 L76 2 L64 18 L70 17 L66 28 Z" />
         </g>
       )
+    case 'cap':
+      return front ? null : (
+        <>
+          <path d="M20 36 Q22 10 50 10 Q78 10 80 36 Z" fill={c} />
+          <path d="M70 30 Q90 26 96 34 Q86 38 74 36 Z" fill={c} stroke="rgba(0,0,0,.2)" strokeWidth={1.5} />
+          <circle cx={50} cy={10} r={3.5} fill={c} />
+        </>
+      )
+    case 'halo':
+      return front ? null : <ellipse cx={50} cy={10} rx={22} ry={6} fill="none" stroke="#ffd84a" strokeWidth={4.5} style={{ filter: 'drop-shadow(0 0 3px #ffd84a)' }} />
     case 'astro':
       return front ? <circle cx={50} cy={56} r={44} fill="rgba(170,210,255,.22)" stroke="#e8f1ff" strokeWidth={4} /> : null
     default:
@@ -152,6 +162,23 @@ function Extra({ look }: { look: Look }) {
         <path d="M47 55 L53 55" />
       </g>
     )
+  if (look.extra === 'shades')
+    return (
+      <g fill="#14121c">
+        <ellipse cx={38} cy={55} rx={10} ry={7} />
+        <ellipse cx={62} cy={55} rx={10} ry={7} />
+        <path d="M46 53 L54 53" stroke="#14121c" strokeWidth={3} />
+        <path d="M33 52 L37 51" stroke="#fff" strokeWidth={1.5} opacity={0.6} />
+      </g>
+    )
+  if (look.extra === 'goggles')
+    return (
+      <g>
+        <path d="M17 54 L83 54" stroke="#25233a" strokeWidth={6} />
+        <rect x={27} y={45} width={46} height={19} rx={9} fill="#ff9a3c" stroke="#25233a" strokeWidth={3} />
+        <path d="M33 50 L40 49" stroke="#fff" strokeWidth={2} opacity={0.7} />
+      </g>
+    )
   if (look.extra === 'bow')
     return (
       <g fill="#e06a9a">
@@ -164,11 +191,14 @@ function Extra({ look }: { look: Look }) {
   return null
 }
 
+const AURA_COLOR: Record<Look['aura'], string> = { none: 'transparent', snow: '#bfe6ff', heart: '#ff6f9f', star: '#ffd23f', flame: '#ff7a1a', aurora: '#5affc8', planet: '#9fb6ff', legend: '#ffc93c' }
+
 /** 쿠키 얼굴 하나. size = 픽셀 */
 export function CookieFace({ look, size = 48 }: { look: Look; size?: number }) {
   const dough = DOUGHS[look.dough].color
   return (
     <svg className="cookie-face" width={size} height={size} viewBox="0 0 100 100" aria-hidden>
+      {look.aura !== 'none' && <circle cx={50} cy={56} r={46} fill="none" stroke={AURA_COLOR[look.aura]} strokeWidth={5} opacity={0.75} strokeDasharray={look.aura === 'snow' || look.aura === 'star' ? '3 6' : undefined} style={{ filter: `drop-shadow(0 0 4px ${AURA_COLOR[look.aura]})` }} />}
       <Hat look={look} front={false} />
       <path d="M22 90 Q50 104 78 90 L74 100 L26 100 Z" fill={look.scarf} />
       <circle cx={50} cy={56} r={33} fill={dough} stroke="rgba(0,0,0,.16)" strokeWidth={2} />

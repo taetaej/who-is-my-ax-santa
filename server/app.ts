@@ -1,6 +1,6 @@
 import { Hono, type Context, type Next } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { COOKIE, LOCK_MINUTES, MAX_FAILS, PIN_RE, hashPin, issue, read, verifyPin } from './auth.js'
+import { COOKIE, MAX_FAILS, PIN_RE, hashPin, issue, lockMinutes, read, verifyPin } from './auth.js'
 import { PHASES, db, getPhase, type Phase } from './db.js'
 import { awardFor, cleanGift, isEmptyGift, type Gift } from '../src/awards.js'
 import { isEmptyProfile, readProfile } from '../src/profile.js'
@@ -14,7 +14,7 @@ import { makeCycle } from './matching.js'
 import { RESCUE_FROM, SPOTS, spot, tierOf } from '../src/treasure.js'
 import { REAL, dudLine } from './treasure.js'
 import { isMissionId, missionById, missionOpen } from '../src/schedule.js'
-import { RECORD_KINDS, RECORD_MAX, XP_DAILY_CAP, XP_EVENT, XP_GAIN, XP_KINDS, levelOf, type RecordKind, type XpKind } from '../src/gameRules.js'
+import { RECORD_GAP, RECORD_KINDS, RECORD_MAX, XP_DAILY_CAP, XP_GAP, XP_EVENT, XP_GAIN, XP_KINDS, levelOf, type RecordKind, type XpKind } from '../src/gameRules.js'
 
 type Me = { id: number; name: string; is_admin: boolean; guest?: boolean }
 type Env = { Variables: { me: Me } }
@@ -27,8 +27,8 @@ app.onError((err, c) => {
 })
 
 /** 한국 시간 오늘. 로컬에서만 SANTA_TODAY=2026-12-09 처럼 날짜를 바꿔 일정 화면을 미리 볼 수 있다 */
-const today = () => (process.env.VERCEL_ENV !== 'production' && isDay(process.env.SANTA_TODAY) ? process.env.SANTA_TODAY : kstDay())
-const bad = (c: Context, error: string, status: 400 | 401 | 403 | 404 | 409 | 423 = 400) => c.json({ error }, status)
+const today = () => (!process.env.VERCEL && isDay(process.env.SANTA_TODAY) ? process.env.SANTA_TODAY : kstDay())
+const bad = (c: Context, error: string, status: 400 | 401 | 403 | 404 | 409 | 423 | 429 = 400) => c.json({ error }, status)
 
 function login(c: Context, pid: number, v: number, guest?: string) {
   // maxAge 없음 = 세션 쿠키 (브라우저를 닫으면 사라짐). 만료는 서명 안의 exp(12시간)가 지킨다.
@@ -86,9 +86,35 @@ app.get('/players', async (c) => {
   return c.json(rows.map((r) => ({ id: r.id, name: r.name, hasPin: r.has_pin })))
 })
 
+/** 🔒 PIN 한 번 넣어 보기: 먼저 "시도 1회"를 한 문장으로 차지하고(동시에 수십 개 보내도 잠금을 못 넘는다), 맞으면 되돌린다.
+ *  5번 틀릴 때마다 잠기고, 잠기는 시간은 점점 길어진다 (lockMinutes). 잠겨 있으면 null */
+async function takeTry(playerId: number) {
+  const q = await db()
+  const [row] = await q<{ id: number; pin_hash: string | null; failed_attempts: number; locked_until: string | null; session_version: number }>(
+    `update players set failed_attempts = failed_attempts + 1,
+       locked_until = case when (failed_attempts + 1) % $2 = 0
+         then now() + make_interval(mins => case when failed_attempts + 1 >= 15 then 1440 when failed_attempts + 1 >= 10 then 60 else 5 end)
+         else null end
+     where id = $1 and (locked_until is null or locked_until <= now())
+     returning id, pin_hash, failed_attempts, locked_until, session_version`,
+    [playerId, MAX_FAILS],
+  )
+  return row ?? null
+}
+const lockedMsg = (fails: number) => {
+  const m = lockMinutes(fails)
+  return `PIN 을 여러 번 틀려서 ${m >= 60 ? `${m / 60}시간` : `${m}분`} 동안 잠겼어요. 급하면 운영자에게 말해 주세요`
+}
+const triesLeft = (fails: number) => MAX_FAILS - (fails % MAX_FAILS)
+async function passTry(id: number) {
+  const q = await db()
+  await q(`update players set failed_attempts = 0, locked_until = null where id = $1`, [id])
+}
+
 // 최초 접속: PIN 등록 (아직 PIN 이 없는 사람만)
 app.post('/auth/setup-pin', async (c) => {
-  const { playerId, pin } = await c.req.json<{ playerId: number; pin: string }>()
+  const { playerId, pin } = await c.req.json<{ playerId: number; pin: string }>().catch(() => ({ playerId: 0, pin: '' }))
+  if (!Number.isInteger(playerId)) return bad(c, '없는 참가자예요', 404)
   if (!PIN_RE.test(pin ?? '')) return bad(c, 'PIN 은 숫자 4자리예요')
   const q = await db()
   const hash = await hashPin(pin)
@@ -103,33 +129,19 @@ app.post('/auth/setup-pin', async (c) => {
 })
 
 app.post('/auth/login', async (c) => {
-  const { playerId, pin } = await c.req.json<{ playerId: number; pin: string }>()
+  const { playerId, pin } = await c.req.json<{ playerId: number; pin: string }>().catch(() => ({ playerId: 0, pin: '' }))
+  if (!Number.isInteger(playerId)) return bad(c, '없는 참가자예요', 404)
   const q = await db()
-  const [p] = await q<{
-    id: number
-    pin_hash: string | null
-    failed_attempts: number
-    locked_until: string | null
-    session_version: number
-  }>(`select id, pin_hash, failed_attempts, locked_until, session_version from players where id = $1`, [playerId])
+  const [p] = await q<{ pin_hash: string | null; failed_attempts: number }>(`select pin_hash, failed_attempts from players where id = $1`, [playerId])
   if (!p) return bad(c, '없는 참가자예요', 404)
   if (!p.pin_hash) return bad(c, '먼저 PIN 을 등록해 주세요', 409)
-  if (p.locked_until && new Date(p.locked_until) > new Date()) {
-    return bad(c, `PIN 을 ${MAX_FAILS}번 틀려서 잠겼어요. ${LOCK_MINUTES}분 뒤에 다시 해 주세요`, 423)
+  const t = await takeTry(playerId)
+  if (!t) return bad(c, lockedMsg(p.failed_attempts), 423)
+  if (!PIN_RE.test(pin ?? '') || !t.pin_hash || !(await verifyPin(pin, t.pin_hash))) {
+    return bad(c, t.locked_until ? lockedMsg(t.failed_attempts) : `PIN 이 맞지 않아요 (${triesLeft(t.failed_attempts)}번 남음)`, 401)
   }
-  if (!PIN_RE.test(pin ?? '') || !(await verifyPin(pin, p.pin_hash))) {
-    const fails = p.failed_attempts + 1
-    const locked = fails >= MAX_FAILS
-    await q(
-      `update players set failed_attempts = $2,
-         locked_until = case when $3 then now() + make_interval(mins => $4) else null end
-       where id = $1`,
-      [p.id, locked ? 0 : fails, locked, LOCK_MINUTES],
-    )
-    return bad(c, locked ? `PIN 을 ${MAX_FAILS}번 틀려서 ${LOCK_MINUTES}분 동안 잠겼어요` : 'PIN 이 맞지 않아요', 401)
-  }
-  await q(`update players set failed_attempts = 0, locked_until = null where id = $1`, [p.id])
-  login(c, p.id, p.session_version)
+  await passTry(t.id)
+  login(c, t.id, t.session_version)
   return c.json({ ok: true })
 })
 
@@ -553,7 +565,15 @@ async function recordBoard(kind: RecordKind, meId: number) {
     [kind],
   )
   const list = rows.map((r, i) => ({ rank: i + 1, name: r.name, best: Math.round(Number(r.best) * 10) / 10, runs: r.runs, me: r.id === meId }))
-  return { top: list.slice(0, 5), mine: list.find((r) => r.me) ?? null }
+  // 🌅 오늘의 판: 날마다 새로 겨룬다
+  const day = await q<{ id: number; name: string; best: number }>(
+    `select p.id, p.name, d.best from record_daily d join players p on p.id = d.player_id
+     where d.kind = $1 and d.day = $2 order by d.best desc, d.updated_at asc limit 5`,
+    [kind, kstDay()],
+  )
+  const today = day.map((r, i) => ({ rank: i + 1, name: r.name, best: Math.round(Number(r.best) * 10) / 10, runs: 0, me: r.id === meId }))
+  // all = 모두의 최고 기록 (썰매 길 위 깃발·"다음 목표"에 쓴다. 이름과 기록뿐)
+  return { top: list.slice(0, 5), mine: list.find((r) => r.me) ?? null, all: list, today }
 }
 
 app.get('/records/:kind', async (c) => {
@@ -570,15 +590,33 @@ app.post('/records/:kind', async (c) => {
   const me = c.get('me')
   const v = Math.round(value * 10) / 10
   const q = await db()
-  const [before] = await q<{ best: number }>(`select best from game_records where player_id = $1 and kind = $2`, [me.id, kind])
+  const [before] = await q<{ best: number; rank: number | null; fast: boolean }>(
+    `select best, (select count(*) + 1 from game_records o where o.kind = $2 and o.best > r.best)::int as rank,
+       coalesce(last_at > now() - make_interval(secs => $3), false) as fast
+     from game_records r where player_id = $1 and kind = $2`,
+    [me.id, kind, RECORD_GAP[kind]],
+  )
+  // 🔒 한 판이 끝나기도 전에 또 올리면 거른다 (콘솔로 기록 찍어 올리기 방지)
+  if (before?.fast) return bad(c, '조금 천천히! 한 판 다 타고 올려 주세요', 429)
   await q(
-    `insert into game_records (player_id, kind, best) values ($1, $2, $3)
-     on conflict (player_id, kind) do update set runs = game_records.runs + 1, best = greatest(game_records.best, excluded.best),
+    `insert into game_records (player_id, kind, best, last_at) values ($1, $2, $3, now())
+     on conflict (player_id, kind) do update set runs = game_records.runs + 1, best = greatest(game_records.best, excluded.best), last_at = now(),
        updated_at = case when excluded.best > game_records.best then now() else game_records.updated_at end`,
     [me.id, kind, v],
   )
+  const day = kstDay()
+  const [prevDay] = await q<{ best: number }>(`select best from record_daily where player_id = $1 and kind = $2 and day = $3`, [me.id, kind, day])
+  await q(
+    `insert into record_daily (player_id, kind, day, best) values ($1, $2, $3, $4)
+     on conflict (player_id, kind, day) do update set best = greatest(record_daily.best, excluded.best),
+       updated_at = case when excluded.best > record_daily.best then now() else record_daily.updated_at end`,
+    [me.id, kind, day, v],
+  )
   const newBest = !before || v > Number(before.best) + 1e-6
-  return c.json({ ...(await recordBoard(kind, me.id)), value: v, newBest })
+  const board = await recordBoard(kind, me.id)
+  // 제친 사람들: 예전 내 기록 < 그 사람 기록 < 이번 기록
+  const passed = newBest ? board.all.filter((r) => !r.me && r.best < v && r.best >= (before ? Number(before.best) : 0)).map((r) => r.name) : []
+  return c.json({ ...board, value: v, newBest, todayBest: !prevDay || v > Number(prevDay.best) + 1e-6, prevRank: before?.rank ?? null, passed })
 })
 
 // ⚔️ 오늘의 눈싸움 왕: 오늘 기절시킨 수 (놀이 XP 'ko' 를 한 번에 주는 양으로 나눈 값, 하루 상한까지)
@@ -598,9 +636,12 @@ app.get('/arena/today', async (c) => {
 app.use('/xp', requireLogin)
 const isXpKind = (k: unknown): k is XpKind => typeof k === 'string' && (XP_KINDS as readonly string[]).includes(k)
 
-/** ⭐ 모두의 XP·레벨 순위 (기록판·HUD·산타 랭킹이 같이 쓴다) */
+/** ⭐ 모두의 XP·레벨 순위 (기록판·HUD·산타 랭킹이 같이 쓴다)
+ *  🔒 산타 미션(간식·응원·선물 체크) XP 는 공개일 전까지 나에게만 보인다.
+ *     남의 XP 에 +40 이 붙는 순간을 보면 "방금 내 책상에 간식 둔 사람"을 알 수 있어서 */
 async function xpList(meId: number) {
   const q = await db()
+  const hideMissions = (await getPhase()) !== 'REVEAL'
   const rows = await q<{
     id: number
     name: string
@@ -636,12 +677,14 @@ async function xpList(meId: number) {
         Number(r.keywords) * XP_EVENT.keyword +
         (r.treasure ? XP_EVENT.treasure : 0) +
         (r.manito ? XP_EVENT.manito : 0) +
-        Number(r.missions) * XP_EVENT.mission +
+        (hideMissions && r.id !== meId ? 0 : Number(r.missions) * XP_EVENT.mission) +
         (r.profile && !isEmptyProfile(readProfile(r.profile)) ? XP_EVENT.profile : 0)
-      return { id: r.id, name: r.name, xp, look: r.look, ...levelOf(xp) }
+      // shownLv = 남들 화면에 보일 레벨 (내 이름표 레벨이 미션 체크 순간 오르면 그것도 단서가 되니, 미션 XP 를 뺀 레벨)
+      const shownLv = r.id === meId && hideMissions ? levelOf(xp - Number(r.missions) * XP_EVENT.mission).lv : levelOf(xp).lv
+      return { id: r.id, name: r.name, xp, look: r.look, shownLv, ...levelOf(xp) }
     })
     .sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name))
-  return list.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, xp: r.xp, lv: r.lv, cur: r.cur, need: r.need, me: r.id === meId, look: r.look }))
+  return list.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, xp: r.xp, lv: r.lv, cur: r.cur, need: r.need, me: r.id === meId, look: r.look, ...(r.id === meId ? { shownLv: r.shownLv } : {}) }))
 }
 
 async function xpBoard(meId: number) {
@@ -663,11 +706,14 @@ app.post('/xp', async (c) => {
   const me = c.get('me')
   const day = kstDay()
   const q = await db()
+  // 🔒 같은 종류를 너무 빨리 연달아 받으면 이번 건 0 으로 (콘솔 반복 호출 방지). 한 문장으로 처리해서 동시에 여러 번 보내도 같다
   const [row] = await q<{ xp: number }>(
-    `insert into xp_daily (player_id, day, kind, xp) values ($1, $2, $3, least($4::int, $5::int))
-     on conflict (player_id, day, kind) do update set xp = least(xp_daily.xp + $4::int, $5::int)
+    `insert into xp_daily (player_id, day, kind, xp, last_at) values ($1, $2, $3, least($4::int, $5::int), now())
+     on conflict (player_id, day, kind) do update set
+       xp = case when xp_daily.last_at > now() - make_interval(secs => $6) then xp_daily.xp else least(xp_daily.xp + $4::int, $5::int) end,
+       last_at = case when xp_daily.last_at > now() - make_interval(secs => $6) then xp_daily.last_at else now() end
      returning xp`,
-    [me.id, day, kind, XP_GAIN[kind], XP_DAILY_CAP[kind]],
+    [me.id, day, kind, XP_GAIN[kind], XP_DAILY_CAP[kind], XP_GAP[kind]],
   )
   return c.json({ ...(await xpBoard(me.id)), capped: Number(row.xp) >= XP_DAILY_CAP[kind] })
 })
@@ -738,6 +784,18 @@ app.put('/awards/keywords', async (c) => {
 
 // 🧝 엘프 인터뷰 (고정 질문 3개). 대화는 화면이 들고 있다가 답할 때마다 통째로 보낸다.
 // 남은 질문이 있으면 다음 질문을, 끝났으면(또는 "여기까지") 저장한다. 마지막 답이 짧으면 직접 쓴 키워드로도 넣는다.
+/** 🤖 Claude 하루 한도 (사람마다). 한 사람 인터뷰에 두 번씩 부르니 13명 × 2 = 26 번이면 충분하다. 넘으면 고정 질문으로 */
+const AI_DAILY = 60
+async function aiBudget(playerId: number): Promise<boolean> {
+  const q = await db()
+  const [r] = await q<{ n: number }>(
+    `insert into ai_calls (player_id, day, n) values ($1, $2, 1)
+     on conflict (player_id, day) do update set n = ai_calls.n + 1 returning n`,
+    [playerId, kstDay()],
+  )
+  return Number(r.n) <= AI_DAILY
+}
+
 app.post('/awards/interview', async (c) => {
   if ((await getPhase()) === 'REVEAL') return bad(c, '인터뷰가 끝났어요', 409)
   const body = await c.req.json<{ receiverId?: unknown; chat?: unknown; finish?: unknown }>()
@@ -754,8 +812,9 @@ app.post('/awards/interview', async (c) => {
     // 🤖 2번 질문은 첫 답을 듣고 엘프(Claude)가 되묻는다. 3번 앞에는 짧은 맞장구. 안 되면 고정 질문
     const fresh = meNew || p.newcomer
     let question = qs[chat.length]
-    if (chat.length === 1) question = (await followUp(p.name, chat[0].q, chat[0].a, fresh)) ?? question
-    if (chat.length === 2) {
+    const ai = (chat.length === 1 || chat.length === 2) && (await aiBudget(me.id))
+    if (ai && chat.length === 1) question = (await followUp(p.name, chat[0].q, chat[0].a, fresh)) ?? question
+    if (ai && chat.length === 2) {
       const line = await cheer(p.name, chat)
       if (line) question = `${line} ${question}`
     }
@@ -1093,7 +1152,7 @@ app.post('/admin/reset-all', async (c) => {
 })
 
 app.post('/admin/reset-pin', async (c) => {
-  const { playerId } = await c.req.json<{ playerId: number }>()
+  const { playerId } = await c.req.json<{ playerId: number }>().catch(() => ({ playerId: 0 }))
   const q = await db()
   const rows = await q(
     `update players set pin_hash = null, failed_attempts = 0, locked_until = null,

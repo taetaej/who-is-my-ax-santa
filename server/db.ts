@@ -135,6 +135,16 @@ async function migrate(q: Query) {
     updated_at timestamptz not null default now(),
     primary key (player_id, kind)
   )`)
+  await q(`alter table game_records add column if not exists last_at timestamptz`)
+  // 🌅 오늘의 기록 (날마다 새로 겨루는 판): 사람·종류·날짜마다 최고 기록
+  await q(`create table if not exists record_daily (
+    player_id int not null references players(id),
+    kind text not null,
+    day text not null,
+    best real not null,
+    updated_at timestamptz not null default now(),
+    primary key (player_id, kind, day)
+  )`)
   // ⭐ 놀이 XP: 하루·종류마다 모은 양 (하루 상한을 지키려고 날짜별로 센다)
   await q(`create table if not exists xp_daily (
     player_id int not null references players(id),
@@ -142,6 +152,14 @@ async function migrate(q: Query) {
     kind text not null,
     xp int not null default 0,
     primary key (player_id, day, kind)
+  )`)
+  await q(`alter table xp_daily add column if not exists last_at timestamptz`)
+  // 🤖 사람마다 하루에 부른 Claude 횟수 (API 요금 지키기)
+  await q(`create table if not exists ai_calls (
+    player_id int not null,
+    day text not null,
+    n int not null default 0,
+    primary key (player_id, day)
   )`)
   // 🎅 산타 미션 체크 (src/schedule.ts). 나만 보고, XP 계산에 쓴다
   await q(`create table if not exists mission_checks (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanLook, randomLook, unlockLevel, unlocksAt } from './look'
+import { cleanLook, randomLook, unlockLevel, unlockName, unlocksAt } from './look'
 
 describe('🔓 레벨로 열리는 꾸미기', () => {
   it('레벨이 모자라면 저장할 때 기본값으로 바뀐다', () => {
@@ -18,11 +18,21 @@ describe('🔓 레벨로 열리는 꾸미기', () => {
   it('열리는 레벨표', () => {
     expect(unlockLevel('outfit', 'knit')).toBe(2)
     expect(unlockLevel('hat', 'santa')).toBe(1)
-    expect(unlocksAt(3)).toEqual(['hat:bolt'])
+    expect(unlocksAt(3)).toEqual(['hat:bolt', 'aura:snow'])
     for (let i = 0; i < 30; i++) {
       const l = randomLook(Math.random, 1)
       expect(l.outfit).toBe('none')
       expect(['bolt', 'astro']).not.toContain(l.hat)
     }
+  })
+})
+
+describe('🎁 오라·새 아이템', () => {
+  it('오라도 레벨이 모자라면 저장 때 빠진다', () => {
+    expect(cleanLook({ aura: 'legend' }, 1, 12).aura).toBe('none')
+    expect(cleanLook({ aura: 'flame' }, 1, 14).aura).toBe('flame')
+  })
+  it('열리는 것마다 이름이 있다', () => {
+    for (let lv = 2; lv <= 30; lv++) for (const k of unlocksAt(lv)) expect(unlockName(k)).not.toBe(k.split(':')[1])
   })
 })

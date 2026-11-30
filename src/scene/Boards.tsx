@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { api, type RecordBoard as RecordData, type XpBoard as XpData } from '../api'
 import type { RecordKind } from '../gameRules'
 import { emotes } from './emote'
-import { game, xpStore } from './game'
+import { game, recordStore, xpStore } from './game'
 import { TextSign, type TextLine } from './TextSign'
 import type { V3 } from './world'
 
@@ -12,18 +12,21 @@ import type { V3 } from './world'
 const POST = new THREE.MeshStandardMaterial({ color: '#6a4428', roughness: 0.8 })
 const MEDALS = ['🥇', '🥈', '🥉', '4.', '5.']
 
-function Sign({ lines, position, rotation = 0 }: { lines: TextLine[]; position: V3; rotation?: number }) {
+function Sign({ lines, position, rotation = 0, tall = false }: { lines: TextLine[]; position: V3; rotation?: number; tall?: boolean }) {
+  // tall = 오늘의 판까지 같이 쓰는 큰 판
+  const h = tall ? 1.85 : 1.05
+  const cy = tall ? 1.55 : 1.2
   return (
     <group position={position} rotation={[0, rotation, 0]}>
       {[-0.75, 0.75].map((x) => (
-        <mesh key={x} position={[x, 0.75, -0.03]} material={POST} castShadow>
-          <cylinderGeometry args={[0.05, 0.05, 1.5, 8]} />
+        <mesh key={x} position={[x, cy / 2 + 0.15, -0.03]} material={POST} castShadow>
+          <cylinderGeometry args={[0.05, 0.05, cy + 0.3, 8]} />
         </mesh>
       ))}
-      <mesh position={[0, 1.2, -0.04]} material={POST} castShadow>
-        <boxGeometry args={[1.75, 1.15, 0.05]} />
+      <mesh position={[0, cy, -0.04]} material={POST} castShadow>
+        <boxGeometry args={[1.75, h + 0.1, 0.05]} />
       </mesh>
-      <TextSign lines={lines} w={1.65} h={1.05} position={[0, 1.2, 0]} bg="#1f2350" radius={0.06} glow />
+      <TextSign lines={lines} w={1.65} h={h} position={[0, cy, 0]} bg="#1f2350" radius={0.06} glow />
     </group>
   )
 }
@@ -36,30 +39,51 @@ const rows = <T extends { name: string; me: boolean; rank: number }>(top: T[], m
 ]
 
 const UNIT: Record<RecordKind, (v: number) => string> = { sled: (v) => `${v.toFixed(1)}m`, roll: (v) => `${Math.round(v)}cm` }
-const TITLE: Record<RecordKind, string> = { sled: '🏆 썰매 기록판', roll: '⛄ 눈굴리기 기록판' }
+const TITLE: Record<RecordKind, string> = { sled: '🏆 썰매 명예의 전당', roll: '⛄ 눈굴리기 명예의 전당' }
+const TITLE_SHORT: Record<RecordKind, string> = { sled: '썰매왕', roll: '눈굴리기왕' }
 
-/** 🛷 ⛄ 기록판: 다 하고 나면 기록을 올리고 판을 새로 그린다. 신기록이면 XP */
+/** 🛷 ⛄ 기록판: 다 하고 나면 기록을 올리고 판을 새로 그린다. 신기록이면 XP.
+ *  🌅 오늘의 판(날마다 새로)도 같이 보여 주고, 1위가 바뀌면 마을 모두에게 알린다 */
+
 export function RecordBoard({ kind, footer, position, rotation }: { kind: RecordKind; footer: string; position: V3; rotation?: number }) {
   const [board, setBoard] = useState<RecordData | null>(null)
   useEffect(() => {
     let alive = true
-    const load = () => void api.records(kind).then((b) => alive && setBoard(b)).catch(() => {})
+    let king: string | null = null // 지금까지 본 1위 (이름·기록)
+    const take = (b: RecordData) => {
+      if (!alive) return
+      const top = b.top[0]
+      const now = top ? `${top.name}/${top.best}` : null
+      // 👑 1위가 바뀌었다! (처음 불러올 때는 조용히)
+      if (king !== null && now && now !== king && top && !top.me) emotes.toast?.(`👑 ${TITLE_SHORT[kind]} 새 1위! ${top.name}님 ${UNIT[kind](top.best)} — 도전하러 가 볼까요?`)
+      king = now
+      setBoard(b)
+      recordStore.set(kind, b)
+    }
+    const load = () => void api.records(kind).then(take).catch(() => {})
     load()
-    const t = setInterval(load, 30_000)
+    const t = setInterval(load, 20_000)
     game.finish[kind] = (value, crashed) => {
       void api
         .saveRecord(kind, value)
         .then((b) => {
           if (!alive) return
-          setBoard(b)
+          take(b)
           const me = b.mine
           game.gainXp?.(kind)
           if (b.newBest && me) {
             game.gainXp?.('best')
-            emotes.toast?.(`🏆 ${crashed ? '박았지만 ' : ''}내 최고 기록 ${UNIT[kind](b.value)}! 지금 ${me.rank}위`)
-          } else if (me) emotes.toast?.(`${kind === 'sled' ? '🛷' : '⛄'} ${UNIT[kind](b.value)} · 내 최고 ${UNIT[kind](me.best)} (${me.rank}위)`)
+            const up = b.prevRank && b.prevRank > me.rank ? ` ⬆️ ${b.prevRank}위 → ${me.rank}위` : ` 지금 ${me.rank}위`
+            const who = b.passed?.length ? ` · ${b.passed.slice(0, 3).join(', ')}님 추월!` : ''
+            emotes.toast?.(`🏆 ${crashed ? '박았지만 ' : ''}내 최고 기록 ${UNIT[kind](b.value)}!${up}${who}`)
+          } else if (b.todayBest && b.today?.find((r) => r.me)?.rank === 1) emotes.toast?.(`🌅 오늘의 ${TITLE_SHORT[kind]} 1위! ${UNIT[kind](b.value)} (내 최고 ${me ? UNIT[kind](me.best) : '-'})`)
+          else if (me) {
+            const above = b.all?.[me.rank - 2]
+            const gap = above ? ` · ${me.rank - 1}위 ${above.name}님까지 ${UNIT[kind](Math.max(0.1, above.best - me.best))}` : ''
+            emotes.toast?.(`${kind === 'sled' ? '🛷' : '⛄'} ${UNIT[kind](b.value)} · 내 최고 ${UNIT[kind](me.best)} (${me.rank}위)${gap}`)
+          }
         })
-        .catch(() => {})
+        .catch((e: Error) => emotes.toast?.(`⚠️ ${e.message}`))
     }
     return () => {
       alive = false
@@ -67,12 +91,17 @@ export function RecordBoard({ kind, footer, position, rotation }: { kind: Record
       delete game.finish[kind]
     }
   }, [kind])
+  const today = board?.today ?? []
   const lines: TextLine[] = [
     { text: TITLE[kind], size: 0.16, color: '#ffe7a8', weight: 900, kr: true, gap: 0.06 },
     ...rows(board?.top ?? [], board?.mine ?? null, (r) => UNIT[kind](r.best)),
+    { text: `🌅 오늘의 ${TITLE_SHORT[kind]} (매일 새로!)`, size: 0.12, color: '#9fe3ff', weight: 900, kr: true, gap: 0.03 },
+    ...(today.length
+      ? today.slice(0, 3).map((r, i) => ({ text: `${MEDALS[i]} ${r.name}  ${UNIT[kind](r.best)}`, size: 0.105, color: r.me ? '#ffcf4a' : '#e6f3ff', weight: 800, kr: true, gap: 0.02 }))
+      : [{ text: '오늘 첫 기록의 주인공은?', size: 0.1, color: '#e6f3ff', kr: true }]),
     { text: footer, size: 0.085, color: '#c9d6ff', kr: true, gap: 0.06 },
   ]
-  return <Sign lines={lines} position={position} rotation={rotation} />
+  return <Sign lines={lines} position={position} rotation={rotation} tall />
 }
 
 /** ⭐ 레벨 순위판 */

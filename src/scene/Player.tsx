@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { Look } from '../look'
 import { Cookie, newCookieState, popOn, type CookieState } from './Cookie'
 import { CLIMB_SPEED, POWER_MAX, POWER_TAP, READY_SECS, alongPath, bump, newRide, pickLane, shiftLane, sledDistance, stepDown, type Ride } from './sledRide'
-import { game } from './game'
+import { game, recordStore } from './game'
 import { BIG_SHOTS, BUFF_SECS, HEAL_HP, PADS, PICK_R, POWER_INFO, buff, buffOn, markPicked, nowSec, padState } from './powerups'
 import { inArena } from './world'
 import { api } from '../api'
@@ -620,7 +620,10 @@ export function Player({
 
     // 🛷 썰매 타는 중: 정해진 길을 따라 움직인다 (←→ 로 살짝 방향)
     const r = ride.current
-    if (!r) game.sledCharge = null
+    if (!r) {
+      game.sledCharge = null
+      game.sledLive = null
+    }
     if (r) {
       if (r.phase === 'up') {
         // 🪜 계단으로 올라가 꼭대기 다리를 건넌다
@@ -662,8 +665,24 @@ export function Player({
             say(['쿵! 💥', '비켜어어 💥', '범퍼카냐ㅋㅋ 💥'][Math.floor(Math.random() * 3)], 1.2)
           }
         }
+        const before = sledDistance(r.s)
         const res = stepDown(r, dt, side)
         const p = sledPoint(r.s, r.w)
+        // 🏁 기록 추월: 남의 최고 기록·내 최고 기록 자리를 지나는 순간 알린다
+        const dist = sledDistance(r.s)
+        const rb = recordStore.boards.sled
+        const others = (rb?.all ?? []).filter((x) => !x.me).sort((a, b) => a.best - b.best)
+        const myBest = rb?.mine?.best ?? null
+        const passedNow = others.filter((x) => x.best > before && x.best <= dist)
+        if (passedNow.length) {
+          const top = passedNow[passedNow.length - 1]
+          popOn(s, top.rank === 1 ? '👑' : '⚡')
+          say(top.rank === 1 ? `1위 ${top.name}님 기록 돌파!! 👑` : `${top.name}님 추월! ⚡`, 1.3)
+        } else if (myBest && myBest > before && myBest <= dist) {
+          popOn(s, '🔥')
+          say('내 최고 기록 돌파! 🔥', 1.2)
+        }
+        game.sledLive = { dist, next: others.find((x) => x.best > dist) ?? null, mine: myBest }
         s.x = p.x
         s.z = p.z
         s.rot = SLED_ROT + side * 0.25 + r.wv * 0.08
@@ -682,12 +701,12 @@ export function Player({
         }
         if (res !== 'go') {
           ride.current = null
+          game.sledLive = null
           s.pose = 'stand'
           const q = resolve(s.x, s.z)
           s.x = q.x
           s.z = q.z
           vel.current = { x: 0, z: 0 }
-          const dist = sledDistance(r.s)
           if (res === 'crash') {
             popOn(s, '💫')
             knock.current = { x: -SLED_DIR.x * 3, z: -SLED_DIR.z * 3 }

@@ -2,7 +2,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { api } from '../api'
-import { CHEEKS, COLORED_HATS, COLORS, DECOS, DOUGHS, EXTRAS, EYES, HATS, MOUTHS, OUTFITS, cleanLook, defaultLook, randomLook, unlockLevel, type LockKind, type Look } from '../look'
+import { AURAS, CHEEKS, COLORED_HATS, COLORS, DECOS, DOUGHS, EXTRAS, EYES, HATS, MOUTHS, OUTFITS, RARITY_LABEL, cleanLook, defaultLook, nextItemLevel, randomLook, rarityOf, unlockLevel, unlockName, unlocksAt, type LockKind, type Look } from '../look'
 import { xpStore } from '../scene/game'
 import { Cookie, newCookieState } from '../scene/Cookie'
 
@@ -11,13 +11,26 @@ import { Cookie, newCookieState } from '../scene/Cookie'
 const COLOR_NAMES = ['빨강', '초록', '파랑', '노랑', '보라', '분홍', '청록', '하양', '검정']
 const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[]
 
-type Tab = 'body' | 'face' | 'head' | 'extra'
+type Tab = 'body' | 'face' | 'head' | 'extra' | 'fx'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'body', label: '🍪 몸' },
   { key: 'face', label: '😊 얼굴' },
   { key: 'head', label: '🎩 머리' },
   { key: 'extra', label: '🎀 소품' },
+  { key: 'fx', label: '✨ 효과' },
 ]
+
+/** 다음 레벨업 보상 미리보기 */
+function NextReward({ level }: { level: number }) {
+  const next = unlocksAt(level + 1)
+  const item = nextItemLevel(level)
+  if (!next.length && !item) return <p className="look-next">🏆 모든 꾸미기를 다 열었어요!</p>
+  return (
+    <p className="look-next">
+      🎁 다음 보상 Lv.{item}: <b>{item ? unlocksAt(item).map(unlockName).join(' · ') : ''}</b>
+    </p>
+  )
+}
 
 /** 얼굴 탭에서는 얼굴로 다가가고, 나머지는 전신. 부드럽게 옮긴다 */
 const SHOTS: Record<'full' | 'face', { pos: THREE.Vector3; aim: THREE.Vector3 }> = {
@@ -70,7 +83,7 @@ export function LookEditor({ seed, name, current, first, onDone }: { seed: numbe
   const random = () => setLook(randomLook(Math.random, level))
   // 👀 잠긴 것도 눌러서 입어볼 수는 있다. 저장할 때는 잠긴 것만 기본값으로 돌려 놓는다 (서버도 똑같이 거른다)
   const kept = cleanLook(look, seed, level)
-  const trying = (['dough', 'outfit', 'hat', 'extra'] as const).filter((k) => kept[k] !== look[k])
+  const trying = (['dough', 'outfit', 'hat', 'extra', 'aura'] as const).filter((k) => kept[k] !== look[k])
 
   const save = async () => {
     setBusy(true)
@@ -89,6 +102,7 @@ export function LookEditor({ seed, name, current, first, onDone }: { seed: numbe
     <div className="panel look">
       <h2>{first ? `${name} 님, 어서 오세요!` : '내 쿠키 꾸미기'}</h2>
       <p className="muted">{first ? '마을에 들어가기 전에 내 쿠키를 꾸며 주세요. 나중에 언제든 바꿀 수 있어요.' : '바꾼 모습은 다른 사람들에게도 바로 보여요.'}</p>
+      <NextReward level={level} />
 
       <div className="look-body">
         <div className="look-stage">
@@ -119,9 +133,10 @@ export function LookEditor({ seed, name, current, first, onDone }: { seed: numbe
                   const need = unlockLevel('dough', k)
                   const locked = need > level
                   return (
-                    <button key={k} className={`chip-btn ${look.dough === k ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => set({ dough: k })} title={locked ? `Lv.${need} 에 열려요 · 지금은 입어보기만` : undefined}>
+                    <button key={k} className={`chip-btn ${look.dough === k ? 'on' : ''} ${locked ? 'locked' : ''} r-${rarityOf(need)}`} onClick={() => set({ dough: k })} title={locked ? `Lv.${need} 에 열려요 · 지금은 입어보기만` : undefined}>
                       <i className="dot" style={{ background: DOUGHS[k].color }} />
                       {DOUGHS[k].label}
+                      {need > 1 && <em className={`rar r-${rarityOf(need)}`}>{RARITY_LABEL[rarityOf(need)]}</em>}
                       {locked && <em className="lock">🔒 Lv.{need}</em>}
                     </button>
                   )
@@ -151,6 +166,12 @@ export function LookEditor({ seed, name, current, first, onDone }: { seed: numbe
                   <Swatches value={look.hatColor} onPick={(c) => set({ hatColor: c })} />
                 </>
               )}
+            </>
+          )}
+
+          {tab === 'fx' && (
+            <>
+              <Pick title="✨ 오라 (쿠키 둘레 이펙트)" options={AURAS} value={look.aura} onPick={(aura) => set({ aura })} lock="aura" level={level} />
             </>
           )}
 
@@ -206,8 +227,9 @@ function Pick<K extends string>({
           const need = lock ? unlockLevel(lock, k) : 1
           const locked = need > level
           return (
-            <button key={k} className={`chip-btn ${value === k ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => onPick(k)} title={locked ? `Lv.${need} 에 열려요 · 지금은 입어보기만` : undefined}>
+            <button key={k} className={`chip-btn ${value === k ? 'on' : ''} ${locked ? 'locked' : ''} r-${rarityOf(need)}`} onClick={() => onPick(k)} title={locked ? `Lv.${need} 에 열려요 · 지금은 입어보기만` : undefined}>
               {options[k]}
+              {need > 1 && <em className={`rar r-${rarityOf(need)}`}>{RARITY_LABEL[rarityOf(need)]}</em>}
               {locked && <em className="lock">🔒 Lv.{need}</em>}
             </button>
           )

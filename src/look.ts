@@ -7,7 +7,11 @@ export const DOUGHS = {
   choco: { label: '초코 쿠키', color: '#7a4424' },
   strawberry: { label: '딸기 쿠키', color: '#eca3a3' },
   matcha: { label: '말차 쿠키', color: '#a5b86e' },
+  mint: { label: '민트초코 쿠키', color: '#8fd3bd' }, // Lv.6
+  blueberry: { label: '블루베리 쿠키', color: '#7480cc' }, // Lv.9
   gold: { label: '황금 쿠키', color: '#e6b422' }, // Lv.10
+  cosmic: { label: '우주 쿠키', color: '#3a3c78' }, // Lv.16
+  diamond: { label: '다이아 쿠키', color: '#cfeaf6' }, // Lv.25
 } as const
 
 export const HATS = {
@@ -20,12 +24,14 @@ export const HATS = {
   earmuffs: '🎧 귀마개',
   headphones: '🎵 헤드폰',
   bolt: '⚡ 번개 귀 머리띠', // Lv.3
+  cap: '🧢 거꾸로 볼캡', // Lv.5
   astro: '🧑‍🚀 우주 헬멧', // Lv.7
+  halo: '😇 천사 고리', // Lv.18
   none: '🙂 없음',
 } as const
 
 /** 색을 고를 수 있는 머리 */
-export const COLORED_HATS: readonly (keyof typeof HATS)[] = ['beanie', 'elf', 'earmuffs', 'headphones']
+export const COLORED_HATS: readonly (keyof typeof HATS)[] = ['beanie', 'elf', 'earmuffs', 'headphones', 'cap']
 
 export const EYES = {
   dot: '• • 동글',
@@ -64,7 +70,9 @@ export const EXTRAS = {
   mittens: '🧤 벙어리장갑',
   candy: '🍭 지팡이 사탕',
   cape: '🦸 망토',
+  shades: '🕶️ 선글라스', // Lv.4
   wings: '🪽 천사 날개', // Lv.5
+  goggles: '🥽 스키 고글', // Lv.12
   jetpack: '🚀 WithSet 제트팩', // Lv.9
 } as const
 
@@ -74,26 +82,72 @@ export const OUTFITS = {
   knit: '❄️ 눈꽃 니트', // Lv.2
   padding: '🧥 롱패딩', // Lv.4
   santa: '🎅 산타 옷', // Lv.6
+  hoodie: '🧥 오버핏 후드티', // Lv.8
   tux: '🤵 연말 파티 정장', // Lv.8
 } as const
+
+/** ✨ 오라: 쿠키 둘레를 도는 반짝이 (요즘 게임 이펙트처럼) */
+export const AURAS = {
+  none: '없음',
+  snow: '❄️ 눈송이 반짝', // Lv.3
+  heart: '💗 하트 퐁퐁', // Lv.7
+  star: '⭐ 별빛 링', // Lv.10
+  flame: '🔥 불꽃 오라', // Lv.14
+  aurora: '🌌 오로라', // Lv.20
+  planet: '🪐 산타 행성', // Lv.22
+  legend: '🌟 전설의 황금빛', // Lv.30
+} as const
+
+/** 🎖️ 등급: 열리는 레벨로 정한다 */
+export type Rarity = 'common' | 'rare' | 'epic' | 'legend'
+export const rarityOf = (lv: number): Rarity => (lv >= 20 ? 'legend' : lv >= 10 ? 'epic' : lv >= 2 ? 'rare' : 'common')
+export const RARITY_LABEL: Record<Rarity, string> = { common: '일반', rare: '레어', epic: '에픽', legend: '전설' }
 
 /** 🔓 레벨이 올라야 열리는 꾸미기 (나머지는 처음부터) */
 export const UNLOCKS: Record<string, number> = {
   'outfit:knit': 2,
   'hat:bolt': 3,
+  'aura:snow': 3,
   'outfit:padding': 4,
+  'extra:shades': 4,
   'extra:wings': 5,
+  'hat:cap': 5,
   'outfit:santa': 6,
+  'dough:mint': 6,
   'hat:astro': 7,
+  'aura:heart': 7,
   'outfit:tux': 8,
+  'outfit:hoodie': 8,
   'extra:jetpack': 9,
+  'dough:blueberry': 9,
   'dough:gold': 10,
+  'aura:star': 10,
+  'extra:goggles': 12,
+  'aura:flame': 14,
+  'dough:cosmic': 16,
+  'hat:halo': 18,
+  'aura:aurora': 20,
+  'aura:planet': 22,
+  'dough:diamond': 25,
+  'aura:legend': 30,
 }
-export type LockKind = 'hat' | 'extra' | 'outfit' | 'dough'
+export type LockKind = 'hat' | 'extra' | 'outfit' | 'dough' | 'aura'
 /** 이 꾸미기가 열리는 레벨 (처음부터 열려 있으면 1) */
 export const unlockLevel = (kind: LockKind, key: string) => UNLOCKS[`${kind}:${key}`] ?? 1
 /** 레벨 오르면 새로 열리는 것들 (레벨업 축하용) */
 export const unlocksAt = (lv: number) => Object.entries(UNLOCKS).filter(([, l]) => l === lv).map(([k]) => k)
+/** 열리는 것 하나의 이름 */
+export function unlockName(k: string): string {
+  const [kind, key] = k.split(':')
+  const table: Record<string, Record<string, string>> = { hat: HATS, extra: EXTRAS, outfit: OUTFITS, aura: AURAS }
+  if (kind === 'dough') return `🍪 ${DOUGHS[key as keyof typeof DOUGHS]?.label ?? key}`
+  return table[kind]?.[key] ?? key
+}
+/** lv 보다 높은 레벨 중 가장 가까운, 꾸미기가 열리는 레벨 */
+export function nextItemLevel(lv: number): number | null {
+  const ls = Object.values(UNLOCKS).filter((l) => l > lv)
+  return ls.length ? Math.min(...ls) : null
+}
 
 export const COLORS = ['#c62a24', '#2e7d4f', '#2f62b0', '#e0a21a', '#7a3fb0', '#e06a9a', '#1f8a8a', '#f4f1ea', '#2a2230'] as const
 
@@ -108,6 +162,7 @@ export type Look = {
   cheek: keyof typeof CHEEKS
   deco: keyof typeof DECOS
   outfit: keyof typeof OUTFITS
+  aura: keyof typeof AURAS
 }
 
 /** 아직 꾸미지 않은 사람은 번호로 정해지는 기본 모습 */
@@ -124,6 +179,7 @@ export function defaultLook(seed: number): Look {
     cheek: 'pink',
     deco: 'buttons',
     outfit: 'none',
+    aura: 'none',
   }
 }
 
@@ -147,6 +203,7 @@ export function cleanLook(input: unknown, seed = 0, level = Infinity): Look {
     cheek: pick(o.cheek, keys(CHEEKS), d.cheek),
     deco: pick(o.deco, keys(DECOS), d.deco),
     outfit: ok('outfit', pick(o.outfit, keys(OUTFITS), 'none'), 'none'),
+    aura: ok('aura', pick(o.aura, keys(AURAS), 'none'), 'none'),
   }
 }
 
@@ -164,5 +221,6 @@ export function randomLook(rand: () => number = Math.random, level = 1): Look {
     cheek: one(keys(CHEEKS)),
     deco: one(keys(DECOS)),
     outfit: one(keys(OUTFITS).filter((k) => unlockLevel('outfit', k) <= level)),
+    aura: one(keys(AURAS).filter((k) => unlockLevel('aura', k) <= level)),
   }
 }

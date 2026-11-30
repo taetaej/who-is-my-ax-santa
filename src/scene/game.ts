@@ -1,7 +1,7 @@
 // 🎮 화면(HUD)과 3D 장면이 같이 쓰는 놀이 상태. 내 체력·눈덩이·기절·눈굴리기, 그리고 XP.
 // 서버에 남는 것은 기록(🛷 ⛄)과 XP 뿐이고, 체력·기절은 각자 화면에서만 센다.
 
-import type { XpBoard } from '../api'
+import type { RecordBoard, XpBoard } from '../api'
 import { AMMO_MAX, HP_MAX, type RecordKind, type XpKind } from '../gameRules'
 
 export const game = {
@@ -20,6 +20,8 @@ export const game = {
   leftBalls: [] as { x: number; z: number; r: number; rx: number; rz: number }[], // 다 굴린 눈덩이 (내 화면에만 남는다)
   lv: 1,
   sledCharge: null as { power: number; left: number; taps: number } | null, // 🛷 꼭대기에서 Space 연타 중 (0~1, 남은 초, 누른 횟수)
+  /** 🛷 내려오는 중: 지금 거리, 다음에 제칠 사람, 내 최고 */
+  sledLive: null as { dist: number; next: { name: string; best: number } | null; mine: number | null } | null,
   /** 기록판이 등록한다: 다 하고 나면 기록을 올린다 */
   finish: {} as Partial<Record<RecordKind, (value: number, crashed?: boolean) => void>>,
   /** HUD 가 등록한다: XP 얻기 (서버에 올리고 레벨업이면 축하) */
@@ -32,7 +34,18 @@ export const xpStore = {
   listeners: new Set<(b: XpBoard) => void>(),
   set(b: XpBoard) {
     this.board = b
-    if (b.mine) game.lv = b.mine.lv
+    // 이름표(실시간으로 남에게 보이는) 레벨은 미션 XP 를 뺀 값 (서버가 shownLv 로 준다)
+    if (b.mine) game.lv = b.mine.shownLv ?? b.mine.lv
     for (const f of this.listeners) f(b)
+  },
+}
+
+/** 🏆 기록판 (🛷 ⛄): 기록판이 불러오고, 썰매 길 깃발·Player(추월 알림)가 읽는다 */
+export const recordStore = {
+  boards: {} as Partial<Record<RecordKind, RecordBoard>>,
+  listeners: new Set<() => void>(),
+  set(kind: RecordKind, b: RecordBoard) {
+    this.boards[kind] = b
+    for (const f of this.listeners) f()
   },
 }

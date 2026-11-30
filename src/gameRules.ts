@@ -6,6 +6,8 @@ export type RecordKind = 'sled' | 'roll'
 export const RECORD_KINDS: readonly RecordKind[] = ['sled', 'roll']
 /** 기록 최댓값: 이보다 크면 서버가 거른다. 썰매 = m (산 길이와 같다, sled.test.ts 가 확인), 눈굴리기 = 눈덩이 지름 cm */
 export const RECORD_MAX: Record<RecordKind, number> = { sled: 27, roll: 400 }
+/** 🔒 기록을 이보다 자주 올리면 서버가 거른다 (초). 썰매 한 판 = 계단 + 힘 모으기 + 내려오기라 10초는 넘는다, 눈굴리기 = 40초 */
+export const RECORD_GAP: Record<RecordKind, number> = { sled: 7, roll: 25 }
 
 // ── ⚔️ 눈싸움 체력 ─────────────────────────────────────────────
 export const HP_MAX = 100
@@ -31,6 +33,8 @@ export type XpKind = 'hit' | 'ko' | 'revive' | 'sled' | 'roll' | 'best'
 export const XP_KINDS: readonly XpKind[] = ['hit', 'ko', 'revive', 'sled', 'roll', 'best']
 export const XP_GAIN: Record<XpKind, number> = { hit: 4, ko: 20, revive: 15, sled: 10, roll: 10, best: 25 }
 export const XP_DAILY_CAP: Record<XpKind, number> = { hit: 120, ko: 240, revive: 90, sled: 120, roll: 120, best: 100 }
+/** 🔒 같은 종류 XP 를 이보다 자주 받으면 서버가 거른다 (초) */
+export const XP_GAP: Record<XpKind, number> = { hit: 0.8, ko: 3, revive: 4, sled: 7, roll: 25, best: 7 }
 export const XP_LABEL: Record<XpKind, string> = { hit: '명중', ko: 'KO', revive: '구조', sled: '썰매', roll: '눈굴리기', best: '신기록' }
 /** 이벤트 참여 XP: 관찰 리포트 제출, 추리노트, 메시지 트리 (하루 한 장), 어워즈 키워드, 숨은 선물, 마니또 확인, 산타 미션 (하나에), 자기소개 */
 export const XP_EVENT = { letter: 150, guess: 80, treeDay: 20, keyword: 10, treasure: 120, manito: 30, mission: 40, profile: 30 } as const
