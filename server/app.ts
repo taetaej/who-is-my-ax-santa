@@ -619,18 +619,16 @@ app.post('/records/:kind', async (c) => {
   return c.json({ ...board, value: v, newBest, todayBest: !prevDay || v > Number(prevDay.best) + 1e-6, prevRank: before?.rank ?? null, passed })
 })
 
-// ⚔️ 오늘의 눈싸움 왕: 오늘 기절시킨 수 (놀이 XP 'ko' 를 한 번에 주는 양으로 나눈 값, 하루 상한까지)
+// ⚔️ 눈싸움 명예의 전당: 행사 내내 기절시킨 수 (놀이 XP 'ko' 를 한 번에 주는 양으로 나눈 값, 하루 상한까지). 날마다 지우지 않는다
 app.use('/arena/*', requireLogin)
 app.get('/arena/today', async (c) => {
   const q = await db()
   const rows = await q<{ id: number; name: string; xp: number }>(
-    `select p.id, p.name, x.xp from xp_daily x join players p on p.id = x.player_id where x.kind = 'ko' and x.day = $1 and x.xp > 0 order by x.xp desc, p.name limit 5`,
-    [kstDay()],
+    `select p.id, p.name, sum(x.xp)::int as xp from xp_daily x join players p on p.id = x.player_id where x.kind = 'ko' and x.xp > 0 group by p.id, p.name order by xp desc, p.name limit 5`,
   )
-  // 📡 Reach Caster 집계: 오늘 마을 사람들이 눈덩이를 맞힌 총 횟수 (명중 + KO)
+  // 📡 Reach Caster 집계: 행사 내내 마을 사람들이 눈덩이를 맞힌 총 횟수 (명중 + KO)
   const [sum] = await q<{ hit: number; ko: number }>(
-    `select coalesce(sum(xp) filter (where kind = 'hit'), 0)::int as hit, coalesce(sum(xp) filter (where kind = 'ko'), 0)::int as ko from xp_daily where day = $1`,
-    [kstDay()],
+    `select coalesce(sum(xp) filter (where kind = 'hit'), 0)::int as hit, coalesce(sum(xp) filter (where kind = 'ko'), 0)::int as ko from xp_daily`,
   )
   const reach = Math.round(Number(sum?.hit ?? 0) / XP_GAIN.hit) + Math.round(Number(sum?.ko ?? 0) / XP_GAIN.ko)
   const me = c.get('me').id

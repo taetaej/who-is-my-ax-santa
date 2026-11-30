@@ -116,7 +116,7 @@ export function Arena({ boards = false }: { boards?: boolean }) {
   )
 }
 
-/** 입구(마을 쪽) 옆에 세운 "오늘의 눈싸움 왕" 판 */
+/** 입구(마을 쪽) 옆에 세운 "눈싸움 명예의 전당" 판 */
 function ArenaBoardAtGate() {
   const a = Math.atan2(-ARENA.z, -ARENA.x)
   const x = ARENA.x + Math.cos(a + 0.42) * (ARENA.r + 1.2)

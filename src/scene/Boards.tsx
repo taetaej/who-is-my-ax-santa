@@ -43,7 +43,7 @@ const TITLE: Record<RecordKind, string> = { sled: '🏆 썰매 명예의 전당'
 const TITLE_SHORT: Record<RecordKind, string> = { sled: '썰매왕', roll: '눈굴리기왕' }
 
 /** 🛷 ⛄ 기록판: 다 하고 나면 기록을 올리고 판을 새로 그린다. 신기록이면 XP.
- *  🌅 오늘의 판(날마다 새로)도 같이 보여 주고, 1위가 바뀌면 마을 모두에게 알린다 */
+ *  행사 내내(공개일 12/17까지) 쌓이는 명예의 전당. 날마다 지우지 않는다. 1위가 바뀌면 마을 모두에게 알린다 */
 
 export function RecordBoard({ kind, footer, position, rotation }: { kind: RecordKind; footer: string; position: V3; rotation?: number }) {
   const [board, setBoard] = useState<RecordData | null>(null)
@@ -76,8 +76,7 @@ export function RecordBoard({ kind, footer, position, rotation }: { kind: Record
             const up = b.prevRank && b.prevRank > me.rank ? ` ⬆️ ${b.prevRank}위 → ${me.rank}위` : ` 지금 ${me.rank}위`
             const who = b.passed?.length ? ` · ${b.passed.slice(0, 3).join(', ')}님 추월!` : ''
             emotes.toast?.(`🏆 ${crashed ? '박았지만 ' : ''}내 최고 기록 ${UNIT[kind](b.value)}!${up}${who}${kind === 'sled' ? ' · 💰 BudgetOpt 2.0 이 최적화한 기록!' : ''}`)
-          } else if (b.todayBest && b.today?.find((r) => r.me)?.rank === 1) emotes.toast?.(`🌅 오늘의 ${TITLE_SHORT[kind]} 1위! ${UNIT[kind](b.value)} (내 최고 ${me ? UNIT[kind](me.best) : '-'})`)
-          else if (me) {
+          } else if (me) {
             const above = b.all?.[me.rank - 2]
             const gap = above ? ` · ${me.rank - 1}위 ${above.name}님까지 ${UNIT[kind](Math.max(0.1, above.best - me.best))}` : ''
             emotes.toast?.(`${kind === 'sled' ? '🛷' : '⛄'} ${UNIT[kind](b.value)} · 내 최고 ${UNIT[kind](me.best)} (${me.rank}위)${gap}`)
@@ -91,17 +90,13 @@ export function RecordBoard({ kind, footer, position, rotation }: { kind: Record
       delete game.finish[kind]
     }
   }, [kind])
-  const today = board?.today ?? []
   const lines: TextLine[] = [
     { text: TITLE[kind], size: 0.16, color: '#ffe7a8', weight: 900, kr: true, gap: 0.06 },
     ...rows(board?.top ?? [], board?.mine ?? null, (r) => UNIT[kind](r.best)),
-    { text: `🌅 오늘의 ${TITLE_SHORT[kind]} (매일 새로!)`, size: 0.12, color: '#9fe3ff', weight: 900, kr: true, gap: 0.03 },
-    ...(today.length
-      ? today.slice(0, 3).map((r, i) => ({ text: `${MEDALS[i]} ${r.name}  ${UNIT[kind](r.best)}`, size: 0.105, color: r.me ? '#ffcf4a' : '#e6f3ff', weight: 800, kr: true, gap: 0.02 }))
-      : [{ text: '오늘 첫 기록의 주인공은?', size: 0.1, color: '#e6f3ff', kr: true }]),
-    { text: footer, size: 0.085, color: '#c9d6ff', kr: true, gap: 0.06 },
+    { text: '🏁 공개일(12/17)까지 쌓여요 · 최고 기록만 남아요', size: 0.085, color: '#9fe3ff', weight: 800, kr: true, gap: 0.03 },
+    { text: footer, size: 0.085, color: '#c9d6ff', kr: true, gap: 0.04 },
   ]
-  return <Sign lines={lines} position={position} rotation={rotation} tall />
+  return <Sign lines={lines} position={position} rotation={rotation} />
 }
 
 /** ⭐ 레벨 순위판 */
@@ -119,7 +114,7 @@ export function XpBoard({ position, rotation }: { position: V3; rotation?: numbe
   return <Sign lines={lines} position={position} rotation={rotation} />
 }
 
-/** ⚔️ 오늘의 눈싸움 왕: 오늘 기절시킨 수 1~5위 (30초마다 새로) */
+/** ⚔️ 눈싸움 명예의 전당: 행사 내내 기절시킨 수 1~5위 (30초마다 새로, 날마다 지우지 않는다) */
 export function ArenaBoard({ position, rotation }: { position: V3; rotation?: number }) {
   const [top, setTop] = useState<{ rank: number; name: string; kos: number; me: boolean }[] | null>(null)
   const [reach, setReach] = useState(0)
@@ -138,11 +133,11 @@ export function ArenaBoard({ position, rotation }: { position: V3; rotation?: nu
     }
   }, [])
   const lines: TextLine[] = [
-    { text: '⚔️ 오늘의 눈싸움 왕', size: 0.16, color: '#ffe7a8', weight: 900, kr: true, gap: 0.06 },
+    { text: '⚔️ 눈싸움 명예의 전당', size: 0.16, color: '#ffe7a8', weight: 900, kr: true, gap: 0.06 },
     ...(top?.length
       ? top.map((r, i) => ({ text: `${MEDALS[i]} ${r.name}  ${r.kos} KO`, size: 0.12, color: r.me ? '#ffcf4a' : '#ffffff', weight: 800, kr: true, gap: 0.03 }))
-      : [{ text: '오늘 첫 KO 의 주인공은?', size: 0.11, color: '#ffffff', kr: true }]),
-    { text: `📡 오늘 마을 총 도달 ${reach.toLocaleString()}회 · Reach Caster 집계`, size: 0.09, color: '#9fe8ff', weight: 800, kr: true, gap: 0.03 },
+      : [{ text: '첫 KO 의 주인공은?', size: 0.11, color: '#ffffff', kr: true }]),
+    { text: `📡 마을 누적 도달 ${reach.toLocaleString()}회 · Reach Caster 집계`, size: 0.09, color: '#9fe8ff', weight: 800, kr: true, gap: 0.03 },
     { text: 'F 꾹 = 세게 · 받침대 아이템 · 쓰러진 동료는 E 3번', size: 0.08, color: '#c9d6ff', kr: true, gap: 0.06 },
   ]
   return <Sign lines={lines} position={position} rotation={rotation} tall />
