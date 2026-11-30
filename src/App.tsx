@@ -14,6 +14,7 @@ import { AwardsPanel } from './screens/AwardsPanel'
 import { ElfDialog, elfChatter, type ElfGo } from './screens/ElfDialog'
 import { Login } from './screens/Login'
 import { clearEntered, enteredThisTab } from './entry'
+import { Tutorial, tutorialDone } from './screens/Tutorial'
 import { ProfileForm } from './screens/ProfileForm'
 import { CarolPlayer } from './screens/CarolPlayer'
 import { EmoteBar } from './screens/EmoteBar'
@@ -59,14 +60,8 @@ export function App() {
   const [overview, setOverview] = useState(false) // 🗺️ 마을 전경 보기
   const [more, setMore] = useState(false) // ☰ 더보기 메뉴
   const [photoMode, setPhotoMode] = useState(false) // 📸 보너스 미션: 사진 찍기
-  // ⌨️ 조작법 안내: 들어오고 12초 동안만 보여 주고 사라진다. 더보기 → 조작법 보기 또는 ? 키로 다시
-  const [tips, setTips] = useState(false)
-  const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const showTips = useCallback((ms = 12000) => {
-    setTips(true)
-    if (tipTimer.current) clearTimeout(tipTimer.current)
-    tipTimer.current = setTimeout(() => setTips(false), ms)
-  }, [])
+  // 🎓 처음 들어온 사람은 조작 튜토리얼 (끝내면 다시 안 나옴, 더보기 → 튜토리얼 다시 하기)
+  const [tutorial, setTutorial] = useState(false)
   // 더보기 메뉴는 밖을 누르거나 Esc 로 닫힌다
   useEffect(() => {
     if (!more) return
@@ -141,18 +136,11 @@ export function App() {
 
   // 메시지 트리 카드 수와 오늘의 질문 (30초마다 새로)
   const loggedIn = !!me
+  // 게스트는 들어올 때마다 번호가 새로 생기니, 이 브라우저에서 한 번만 (0번으로 기억)
+  const meId = me ? (me.guest ? 0 : me.id) : undefined
   useEffect(() => {
-    if (loggedIn) showTips()
-  }, [loggedIn, showTips])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
-      if (e.key === '?') showTips(10000)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [showTips])
+    if (meId !== undefined && !tutorialDone(meId)) setTutorial(true)
+  }, [meId])
   const loadTree = useCallback(() => api.treeSummary().then(setTree, () => {}), [])
   useEffect(() => {
     if (!loggedIn || guest) return
@@ -351,13 +339,26 @@ export function App() {
             <GameHud show={modal === null && !firstVisit} guest={guest} onRank={() => setModal('rank')} />
             <MiniMap show={modal === null && !firstVisit && !overview} />
 
-            <div className={`help ${tips ? 'show' : ''}`}>
-              <kbd>←↑↓→</kbd> 이동 · <kbd>Shift</kbd> 달리기 · <kbd>Space</kbd> 인사 · <kbd>E</kbd> 말 걸기·타기 · <kbd>F</kbd> 꾹 눌러 눈덩이 · <kbd>1~8</kbd> 반응 · <kbd>M</kbd> 전경
-            </div>
-            {modal === null && !firstVisit && (
-              <div className={`help cam-help ${tips ? 'show' : ''}`}>
-                🎥 <kbd>화면 끌기</kbd> 또는 <kbd>Q</kbd>
-                <kbd>R</kbd> 시야 돌리기 · <kbd>휠</kbd> 줌 · <kbd>C</kbd> 원래대로
+            {tutorial && (
+            <Tutorial
+              playerId={meId ?? 0}
+              show={tutorial && modal === null && !firstVisit && !photoMode && !overview}
+              onClose={() => setTutorial(false)}
+            />
+            )}
+            {/* ⌨️ 조작법은 늘 보인다 (튜토리얼 하는 동안만 잠깐 숨김) */}
+            {modal === null && !firstVisit && !photoMode && !tutorial && (
+              <div className="help">
+                <span>
+                  <kbd>←↑↓→</kbd> 이동 · <kbd>Shift</kbd> 달리기 · <kbd>Space</kbd> 인사 · <kbd>E</kbd> 말 걸기·타기
+                </span>
+                <span>
+                  <kbd>F</kbd> 꾹 눌러 눈덩이 · <kbd>1~8</kbd> 반응 · <kbd>M</kbd> 전경
+                </span>
+                <span>
+                  🎥 <kbd>화면 끌기</kbd>·<kbd>Q</kbd>
+                  <kbd>R</kbd> 시야 · <kbd>휠</kbd> 줌 · <kbd>C</kbd> 원래대로
+                </span>
               </div>
             )}
 
@@ -371,9 +372,9 @@ export function App() {
                   <Orn icon={Crown} color="gold" size={22} />
                   랭킹
                 </button>
-                <button onClick={() => showTips(10000)}>
+                <button onClick={() => setTutorial(true)}>
                   <Orn icon={Keyboard} color="blue" size={22} />
-                  조작법
+                  튜토리얼
                 </button>
                 <button onClick={logout}>
                   <Orn icon={DoorOpen} color="snow" size={22} />
@@ -437,9 +438,9 @@ export function App() {
                         사진 찍기
                       </button>
                     )}
-                    <button onClick={() => showTips(10000)}>
+                    <button onClick={() => setTutorial(true)}>
                       <Orn icon={Keyboard} color="blue" />
-                      조작법 보기
+                      튜토리얼 다시 하기
                     </button>
                     {me.isAdmin && (
                       <button onClick={() => setModal('admin')}>

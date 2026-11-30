@@ -1198,12 +1198,38 @@ input[type='range'] { background: transparent; border: 0; box-shadow: none; }
 .status-check { color: var(--x-green); flex: none; }
 .status-go { color: var(--x-ink-2); opacity: 0.6; flex: none; }
 
-/* ⌨️ 조작법 안내는 잠깐만 (들어온 직후, 더보기 → 조작법 보기, ? 키) */
-.help { opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity 0.4s ease, transform 0.4s ease; }
-.help.show { opacity: 1; transform: none; }
-.cam-help { top: auto; bottom: 104px; left: 50%; right: auto; transform: translate(-50%, 6px); }
-.cam-help.show { transform: translate(-50%, 0); }
-@media (max-width: 1180px) { .help:not(.cam-help) { display: block; top: auto; bottom: 146px; left: 50%; right: auto; transform: translate(-50%, 6px); max-width: 92vw; text-align: center; } .help.show:not(.cam-help) { transform: translate(-50%, 0); } }
+/* ⌨️ 조작법 안내: 늘 보인다. 오른쪽 맨 아래(음악 알약 밑)에 작게 세 줄 */
+.help { top: auto; bottom: 14px; right: 16px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; font-size: 12px; line-height: 1.5; padding: 7px 12px; pointer-events: none; opacity: 0.92; z-index: 3; }
+.help kbd { font-size: 11px; padding: 0 5px; }
+@media (max-width: 1180px) { .help:not(.cam-help) { display: none; } }
+/* 조작법 자리를 비켜 음악 알약·카드를 조금 위로 */
+@media (min-width: 1181px) { .carol, .carol-mini { bottom: 100px; } }
+
+/* 🎓 첫 입장 튜토리얼 카드 (위 가운데) */
+.tutorial {
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 6; width: min(440px, calc(100vw - 32px));
+  padding: 12px 16px 14px; border-radius: 22px; color: var(--x-ink);
+  background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 14px 40px rgba(15, 8, 50, 0.3), inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+  animation: tut-in 0.35s ease both;
+}
+@keyframes tut-in { from { opacity: 0; transform: translate(-50%, -10px); } }
+.tutorial.ok { box-shadow: 0 14px 40px rgba(15, 8, 50, 0.3), inset 0 0 0 2.5px var(--x-green); }
+.tut-top { display: flex; align-items: center; gap: 10px; font-size: 11.5px; font-weight: 800; color: var(--x-ink-2); }
+.tut-dots { display: flex; gap: 4px; flex: 1; }
+.tut-dots i { width: 7px; height: 7px; border-radius: 99px; background: #ddd8ea; transition: all 0.25s; }
+.tut-dots i.now { width: 18px; background: var(--x-gold); }
+.tut-dots i.on { background: var(--x-green); }
+.tut-skip { border: 0; background: none; padding: 2px 4px; font-size: 12px; font-weight: 700; color: var(--x-ink-2); text-decoration: underline; cursor: pointer; }
+.tut-body { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.tut-icon { font-size: 34px; line-height: 1; flex: none; }
+.tut-body b { font-size: 17px; font-weight: 900; }
+.tut-body p { margin: 3px 0 7px; font-size: 13.5px; line-height: 1.45; color: var(--x-ink-2); }
+.tut-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-weight: 800; }
+.tut-keys kbd { font-size: 13px; padding: 3px 9px; border-radius: 8px; background: #fff; color: var(--x-ink); box-shadow: inset 0 0 0 1.5px var(--x-line), 0 3px 0 #ddd6ea; }
+.tut-try { margin-left: 4px; font-size: 12px; color: var(--x-red); animation: tut-blink 1.4s ease-in-out infinite; }
+@keyframes tut-blink { 50% { opacity: 0.35; } }
+.tut-go { display: block; width: 100%; margin-top: 12px; }
 
 /* ── 창 안도 차가운 톤으로 (누런 크림 빼기) ── */
 .letter-card { background: #fff; border: 0; background-image: none; box-shadow: inset 0 0 0 1.5px var(--x-line), 0 12px 32px rgba(40, 30, 90, 0.1); }
