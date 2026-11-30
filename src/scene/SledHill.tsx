@@ -205,6 +205,9 @@ function Bumper() {
   )
 }
 
+const SPONSOR_S = 12.6 // 비탈 끝 바로 지나서 (점프대 앞)
+const SPONSOR_POLE = new THREE.MeshStandardMaterial({ color: '#ffcf4a', roughness: 0.35, metalness: 0.5 })
+
 export function SledHill({ boards = false }: { boards?: boolean }) {
   const hill = useHillGeometry(-SLED.deck - SLED.back, SLED.len, -SLED.half, SLED.half, 0, 28)
   const track = useHillGeometry(-SLED.deck, SLED.len + SLED.run, -SLED.track, SLED.track, 0.03, 20)
@@ -242,6 +245,12 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
   const lip = sledPoint(SLED.jump - 0.05)
   const start = sledPoint(-0.15)
   const startY = sledProfile(-0.15)
+  // 💰 결승 아치: BudgetOpt 2.0 presents (스폰서 광고)
+  const sponsor = useMemo(
+    () => new THREE.MeshStandardMaterial({ map: textTexture('💰 BudgetOpt 2.0 presents 🛷', 1024, 128, '#2b2210', '#ffcf4a', '900 64px "Pretendard", "Apple SD Gothic Neo", sans-serif'), side: THREE.DoubleSide, roughness: 0.6 }),
+    [],
+  )
+  const arch = sledPoint(SPONSOR_S)
   const parked = [0, 1, 2].map((i) => sledPoint(SLED.len + SLED.gate - 0.5 + i * 0.6, -(SLED.track + 1.0)))
   return (
     <group>
@@ -282,6 +291,18 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
       })}
       <mesh position={[start.x, startY + 2.25, start.z]} rotation={[0, SLED_ROT, 0]} material={banner}>
         <planeGeometry args={[SLED.track * 2 + 0.2, 0.62]} />
+      </mesh>
+      {/* 💰 스폰서 아치: 내려오다 이 밑을 지나간다 */}
+      {[-1, 1].map((side) => {
+        const p = sledPoint(SPONSOR_S, side * (SLED.track + 0.25))
+        return (
+          <mesh key={side} position={[p.x, 1.4, p.z]} material={SPONSOR_POLE}>
+            <cylinderGeometry args={[0.09, 0.09, 2.8, 10]} />
+          </mesh>
+        )
+      })}
+      <mesh position={[arch.x, 2.65, arch.z]} rotation={[0, SLED_ROT, 0]} material={sponsor}>
+        <planeGeometry args={[SLED.track * 2 + 0.5, 0.6]} />
       </mesh>
       {/* 점프대 끝: 빨간 줄 */}
       <mesh position={[lip.x, SLED.jumpH + 0.04, lip.z]} rotation={[0, SLED_ROT, 0]} material={STRIPE}>

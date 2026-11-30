@@ -84,7 +84,7 @@ export function GameHud({ show, guest = false, onRank }: { show: boolean; guest?
     const t = setInterval(load, 60_000)
     game.gainXp = (kind: XpKind) => {
       const id = ++gid.current
-      setGains((g) => [...g.slice(-3), { id, text: `+${XP_GAIN[kind]} XP · ${XP_LABEL[kind]}` }])
+      setGains((g) => [...g.slice(-3), { id, text: `+${XP_GAIN[kind]} XP · ${XP_LABEL[kind]}${kind === 'hit' || kind === 'ko' ? ' · 📡 Reach +1' : ''}` }])
       setTimeout(() => alive && setGains((g) => g.filter((x) => x.id !== id)), 1800)
       void api
         .gainXp(kind)

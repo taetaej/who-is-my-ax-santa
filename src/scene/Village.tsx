@@ -20,6 +20,8 @@ import { SPACE_FOG, SpaceBackdrop } from './Space'
 import { Arena, RollField } from './Zones'
 import { Decor, onCrystal } from './Decor'
 import { XpBoard } from './Boards'
+import { AdBoard, Airship } from './AdBoard'
+import { LowSpecWatch, useLowSpec } from './lowSpec'
 import { M, rng } from './materials'
 import { Player, type PanelAction } from './Player'
 import { Bench, BigTree, Bridge, Lamp, PineTree, Present, Snowman } from './props'
@@ -194,6 +196,7 @@ function FallingSnow() {
 /** 🌙 그림자를 만드는 빛: 내 쿠키를 따라다녀서 넓은 섬 어디서든 그림자가 또렷하다 */
 function Sun({ me }: { me: MutableRefObject<CookieState | null> }) {
   const light = useRef<THREE.DirectionalLight>(null)
+  const low = useLowSpec() // 💻 저사양이면 그림자를 그리지 않는다
   useFrame(() => {
     const l = light.current
     if (!l) return
@@ -209,7 +212,7 @@ function Sun({ me }: { me: MutableRefObject<CookieState | null> }) {
       ref={light}
       intensity={0.95}
       color="#c9d4ff"
-      castShadow
+      castShadow={!low}
       shadow-mapSize={[2048, 2048]}
       shadow-bias={-0.0004}
       shadow-normalBias={0.02}
@@ -274,11 +277,13 @@ export function Village({
   const onOnline = useCallback((ids: Set<number>) => setOnline(ids), [])
   const myState = useRef<CookieState | null>(null)
   const here = me ? new Set([...online, me.id]).size : 0
+  const low = useLowSpec() // 💻 저사양 자동 모드 (src/scene/lowSpec.tsx)
 
   return (
     <div className="scene">
-      <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 17, 30], fov: 40, near: 0.3, far: 400 }}>
+      <Canvas shadows dpr={low ? 1 : [1, 1.5]} camera={{ position: [0, 17, 30], fov: 40, near: 0.3, far: 400 }}>
         <fog attach="fog" args={[SPACE_FOG, 90, 320]} />
+        <LowSpecWatch />
         <SpaceBackdrop />
         <hemisphereLight args={['#93a0ea', '#362c62', 0.55]} />
         <Sun me={myState} />
@@ -315,6 +320,8 @@ export function Village({
         <Arena boards={!!me} />
         <RollField boards={!!me} me={myState} />
         {me && <XpBoard position={[4.6, 0, 19.6]} rotation={-0.25} />}
+        <AdBoard position={[-4.8, 0, 19.7]} rotation={0.25} me={me ? myState : undefined} />
+        <Airship />
 
         {/* 실시간으로 접속한 사람들 */}
         {live && me && (

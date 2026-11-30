@@ -75,7 +75,7 @@ export function RecordBoard({ kind, footer, position, rotation }: { kind: Record
             game.gainXp?.('best')
             const up = b.prevRank && b.prevRank > me.rank ? ` ⬆️ ${b.prevRank}위 → ${me.rank}위` : ` 지금 ${me.rank}위`
             const who = b.passed?.length ? ` · ${b.passed.slice(0, 3).join(', ')}님 추월!` : ''
-            emotes.toast?.(`🏆 ${crashed ? '박았지만 ' : ''}내 최고 기록 ${UNIT[kind](b.value)}!${up}${who}`)
+            emotes.toast?.(`🏆 ${crashed ? '박았지만 ' : ''}내 최고 기록 ${UNIT[kind](b.value)}!${up}${who}${kind === 'sled' ? ' · 💰 BudgetOpt 2.0 이 최적화한 기록!' : ''}`)
           } else if (b.todayBest && b.today?.find((r) => r.me)?.rank === 1) emotes.toast?.(`🌅 오늘의 ${TITLE_SHORT[kind]} 1위! ${UNIT[kind](b.value)} (내 최고 ${me ? UNIT[kind](me.best) : '-'})`)
           else if (me) {
             const above = b.all?.[me.rank - 2]
@@ -122,9 +122,14 @@ export function XpBoard({ position, rotation }: { position: V3; rotation?: numbe
 /** ⚔️ 오늘의 눈싸움 왕: 오늘 기절시킨 수 1~5위 (30초마다 새로) */
 export function ArenaBoard({ position, rotation }: { position: V3; rotation?: number }) {
   const [top, setTop] = useState<{ rank: number; name: string; kos: number; me: boolean }[] | null>(null)
+  const [reach, setReach] = useState(0)
   useEffect(() => {
     let alive = true
-    const load = () => void api.arenaToday().then((b) => alive && setTop(b.top)).catch(() => {})
+    const load = () => void api.arenaToday().then((b) => {
+          if (!alive) return
+          setTop(b.top)
+          setReach(b.reach ?? 0)
+        }).catch(() => {})
     load()
     const t = setInterval(load, 30_000)
     return () => {
@@ -137,7 +142,8 @@ export function ArenaBoard({ position, rotation }: { position: V3; rotation?: nu
     ...(top?.length
       ? top.map((r, i) => ({ text: `${MEDALS[i]} ${r.name}  ${r.kos} KO`, size: 0.12, color: r.me ? '#ffcf4a' : '#ffffff', weight: 800, kr: true, gap: 0.03 }))
       : [{ text: '오늘 첫 KO 의 주인공은?', size: 0.11, color: '#ffffff', kr: true }]),
+    { text: `📡 오늘 마을 총 도달 ${reach.toLocaleString()}회 · Reach Caster 집계`, size: 0.09, color: '#9fe8ff', weight: 800, kr: true, gap: 0.03 },
     { text: 'F 꾹 = 세게 · 받침대 아이템 · 쓰러진 동료는 E 3번', size: 0.08, color: '#c9d6ff', kr: true, gap: 0.06 },
   ]
-  return <Sign lines={lines} position={position} rotation={rotation} />
+  return <Sign lines={lines} position={position} rotation={rotation} tall />
 }

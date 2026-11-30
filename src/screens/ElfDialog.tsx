@@ -10,7 +10,15 @@ import { MOTTO } from '../team'
 export type ElfGo = 'manito' | 'tree' | 'awards' | 'letter' | 'guess' | 'look' | 'calendar'
 type Line = { text: string; go?: { to: ElfGo; label: string } }
 
+/** 🧝💼 엘프 부업: ReadySet 영업사원 (머리 위 혼잣말 + 대화 팁에 섞인다) */
+export const SALES = [
+  '혹시… 예산 고민 있으세요? BudgetOpt 2.0 써보셨어요? 🍪',
+  '고객님~ 지금 이 말도 Reach Caster 로 도달 중이에요 📡',
+  'ReadySet 하나면 광고 준비 끝! Ready, Set, Go 🚀',
+  'Ad Curator 2027년 1월 오픈 예정! 사전 관심 등록은… 저한테 말로 ✨',
+]
 const TIPS = [
+  '💼 (속닥) 나 사실 부업으로 ReadySet 영업도 해. BudgetOpt 2.0, Reach Caster… 2027년 1월엔 Ad Curator 도 나와! 입구 전광판 앞에 5초 서 있으면 광고 시청 보상도 줘 ㅋㅋ',
   '☕ AX 카페에서 핫초코 받아 가! 손에 들고 다니면 따뜻해 보여.',
   '🔥 불멍 회의실에 앉아 봐. 김민지 2026 캐롤 들으면서 다같이 리듬 타는 중이야 🎶',
   '☃️ 눈밭에서 F 누르면 눈덩이를 던져! 과녁 눈사람도 있고, 지나가는 동료를 맞혀도 돼 ㅋㅋ',
@@ -95,7 +103,8 @@ export function elfChatter(me: Me): { alert: boolean; chatter: string[] } {
   if (me.phase === 'ACTIVE' && me.guess !== 'done') out.push('내 산타는 누구 같아? 🔍')
   if (me.todo.gift && !me.todo.gift.found && me.todo.gift.hint) out.push('숨은 선물 찾았어? 🎀')
   if (me.phase === 'ACTIVE' && !me.manitoOpened) out.unshift('누굴 챙길지 확인했어? 🎅')
-  return out.length ? { alert: true, chatter: out } : { alert: false, chatter: [`"${MOTTO}" 🧝`] }
+  // 할 일이 남았으면 잔소리 사이에 영업 한 마디, 다 했으면 명언과 영업을 번갈아
+  return out.length ? { alert: true, chatter: [...out, SALES[new Date().getDate() % SALES.length]] } : { alert: false, chatter: SALES.flatMap((s) => [`"${MOTTO}" 🧝`, s]) }
 }
 
 export function ElfDialog({ me, question, onGo, onClose }: { me: Me; question: string | null; onGo: (to: ElfGo) => void; onClose: () => void }) {

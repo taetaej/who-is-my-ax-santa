@@ -627,8 +627,14 @@ app.get('/arena/today', async (c) => {
     `select p.id, p.name, x.xp from xp_daily x join players p on p.id = x.player_id where x.kind = 'ko' and x.day = $1 and x.xp > 0 order by x.xp desc, p.name limit 5`,
     [kstDay()],
   )
+  // 📡 Reach Caster 집계: 오늘 마을 사람들이 눈덩이를 맞힌 총 횟수 (명중 + KO)
+  const [sum] = await q<{ hit: number; ko: number }>(
+    `select coalesce(sum(xp) filter (where kind = 'hit'), 0)::int as hit, coalesce(sum(xp) filter (where kind = 'ko'), 0)::int as ko from xp_daily where day = $1`,
+    [kstDay()],
+  )
+  const reach = Math.round(Number(sum?.hit ?? 0) / XP_GAIN.hit) + Math.round(Number(sum?.ko ?? 0) / XP_GAIN.ko)
   const me = c.get('me').id
-  return c.json({ top: rows.map((r, i) => ({ rank: i + 1, name: r.name, kos: Math.round(Number(r.xp) / XP_GAIN.ko), me: r.id === me })) })
+  return c.json({ reach, top: rows.map((r, i) => ({ rank: i + 1, name: r.name, kos: Math.round(Number(r.xp) / XP_GAIN.ko), me: r.id === me })) })
 })
 
 // ── ⭐ XP · 레벨 ─────────────────────────────────────────────
