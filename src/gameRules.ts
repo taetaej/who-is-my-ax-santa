@@ -29,13 +29,14 @@ export const SAFE_SECS = 3 // 일어난 뒤 잠깐은 안 맞는다
 
 // ── ⭐ XP · 레벨 ──────────────────────────────────────────────
 // 놀이로 얻는 XP (하루 상한이 있다) + 이벤트 참여로 저절로 쌓이는 XP (서버가 계산)
-export type XpKind = 'hit' | 'ko' | 'revive' | 'sled' | 'roll' | 'best' | 'ad'
-export const XP_KINDS: readonly XpKind[] = ['hit', 'ko', 'revive', 'sled', 'roll', 'best', 'ad']
-export const XP_GAIN: Record<XpKind, number> = { hit: 4, ko: 20, revive: 15, sled: 10, roll: 10, best: 25, ad: 10 }
-export const XP_DAILY_CAP: Record<XpKind, number> = { hit: 120, ko: 240, revive: 90, sled: 120, roll: 120, best: 100, ad: 10 } // ad = 📺 입구 전광판 광고 시청 (하루 한 번)
+export type XpKind = 'hit' | 'ko' | 'revive' | 'sled' | 'roll' | 'best' | 'ad' | 'cocoa' | 'cake' | 'star' | 'rocket'
+export const XP_KINDS: readonly XpKind[] = ['hit', 'ko', 'revive', 'sled', 'roll', 'best', 'ad', 'cocoa', 'cake', 'star', 'rocket']
+export const XP_GAIN: Record<XpKind, number> = { hit: 4, ko: 20, revive: 15, sled: 10, roll: 10, best: 25, ad: 10, cocoa: 5, cake: 5, star: 10, rocket: 10 }
+export const XP_DAILY_CAP: Record<XpKind, number> = { hit: 120, ko: 240, revive: 90, sled: 120, roll: 120, best: 100, ad: 10, cocoa: 15, cake: 15, star: 10, rocket: 30 }
+// ad = 📺 입구 전광판 광고 시청 (하루 한 번), cocoa = ☕ 핫초코 받기 (하루 세 잔), cake = 🎂 케이크 먹기 (하루 세 조각), star = 🔭 별 구경 (하루 한 번), rocket = 🚀 로켓 쏘기 (하루 세 번)
 /** 🔒 같은 종류 XP 를 이보다 자주 받으면 서버가 거른다 (초) */
-export const XP_GAP: Record<XpKind, number> = { hit: 0.8, ko: 3, revive: 4, sled: 7, roll: 25, best: 7, ad: 30 }
-export const XP_LABEL: Record<XpKind, string> = { hit: '명중', ko: 'KO', revive: '구조', sled: '썰매', roll: '눈굴리기', best: '신기록', ad: '광고 시청' }
+export const XP_GAP: Record<XpKind, number> = { hit: 0.8, ko: 3, revive: 4, sled: 7, roll: 25, best: 7, ad: 30, cocoa: 30, cake: 30, star: 30, rocket: 20 }
+export const XP_LABEL: Record<XpKind, string> = { hit: '명중', ko: 'KO', revive: '구조', sled: '썰매', roll: '눈굴리기', best: '신기록', ad: '광고 시청', cocoa: '핫초코', cake: '케이크', star: '별 구경', rocket: '로켓 발사' }
 /** 이벤트 참여 XP: 관찰 리포트 제출, 추리노트, 메시지 트리 (하루 한 장), 어워즈 키워드, 숨은 선물, 마니또 확인, 산타 미션 (하나에), 자기소개 */
 export const XP_EVENT = { letter: 150, guess: 80, treeDay: 20, keyword: 10, treasure: 120, manito: 30, mission: 40, profile: 30 } as const
 

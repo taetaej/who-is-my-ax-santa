@@ -544,12 +544,14 @@ export function Player({
       case 'cake':
         say(['냠냠 🍰 맛있다!', '🎂 파티다~!', '🍓 딸기 내 거!', '🎉 2026 수고했어 AX!'][Math.floor(Math.random() * 4)])
         jumpAt.current = clock.elapsedTime
+        game.gainXp?.('cake')
         break
       case 'cocoa':
         if (s.cup) say('벌써 들고 있어요 ☕')
         else {
           s.cup = true
           say('핫초코 받았다! ☕')
+          game.gainXp?.('cocoa')
         }
         break
       case 'sit': {
@@ -590,10 +592,12 @@ export function Player({
         }
         say(ROCKET_LINES[Math.floor(Math.random() * ROCKET_LINES.length)], 2.8)
         snow.send?.({ k: 'rocket', name: snow.me?.name ?? '' })
+        game.gainXp?.('rocket')
         api.rocketWish().then((r) => (rocket.wishes = r.wishes), () => {})
         break
       case 'scope':
         say(['🔭 지구가 보인다! AX팀 안녕~ 👋', '🔭 고리 행성 옆에 썰매가…?!', '🔭 별똥별이다! 소원 빌어요 ✨', '🔭 달에도 눈이 오나 봐 ❄️'][Math.floor(Math.random() * 4)], 2.6)
+        game.gainXp?.('star')
         break
       case 'lie':
         s.pose = 'lie'
