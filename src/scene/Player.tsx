@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { Look } from '../look'
 import { Cookie, newCookieState, popOn, type CookieState } from './Cookie'
-import { CLIMB_SPEED, POWER_MAX, POWER_TAP, READY_SECS, alongPath, bump, newRide, pickLane, shiftLane, sledDistance, stepDown, type Ride } from './sledRide'
+import { CLIMB_SPEED, POWER_MAX, POWER_TAP, READY_SECS, alongPath, bump, fairLayout, newRide, pickLane, shiftLane, sledDistance, stepDown, type Ride } from './sledRide'
 import { game, recordStore } from './game'
 import { BIG_SHOTS, BUFF_SECS, HEAL_HP, PADS, PICK_R, POWER_INFO, buff, buffOn, markPicked, nowSec, padState } from './powerups'
 import { inArena } from './world'
@@ -30,7 +30,9 @@ import {
   FIRE_SEATS,
   PARTY,
   POST_SIZE,
+  SLED,
   SLED_DIR,
+  SPACE_AT,
   SLED_ROT,
   SPAWN,
   SPOT,
@@ -47,6 +49,7 @@ import {
   polar,
   resolve,
   sledLocal,
+  sledSeed,
   sledPoint,
 } from './world'
 
@@ -91,8 +94,15 @@ function viewFor(s: CookieState, talking: boolean, overview: boolean, orbit: num
     return { cam: [mx + 1.9, 2.3, mz + 3.6], look: [mx, 0.25, mz + 0.3], slow: true }
   }
   // 🛷 썰매: 언덕 위쪽 뒤에서 내려가는 쪽을 본다
-  if (s.pose === 'sled')
-    return { cam: [s.x - SLED_DIR.x * 4.2, s.y + 2.4, s.z - SLED_DIR.z * 4.2 + 0.6], look: [s.x + SLED_DIR.x * 2.5, s.y * 0.5 + 0.2, s.z + SLED_DIR.z * 2.5] }
+  if (s.pose === 'sled') {
+    const d = SLED_DIR
+    // 🏔️ 꼭대기 출발선: 출발 아치 현수막 밑으로, 내려갈 슬로프 저 아래까지 내다본다 (가까이 내려다보면 언덕 마루에 가려 길이 안 보인다)
+    if (sledLocal(s.x, s.z).s < 1.2 && s.y > SLED.h - 0.5)
+      return { cam: [s.x - d.x * 4, s.y + 1.7, s.z - d.z * 4], look: [s.x + d.x * 11, 1.5, s.z + d.z * 11] }
+    // 🌌 우주로 날아가면 조금 더 멀리·위에서 (섬과 우주가 같이 보이게)
+    const far = s.y < -0.5 ? 1.6 : 1
+    return { cam: [s.x - d.x * 4.2 * far, Math.max(s.y, -1) + 2.4 * far, s.z - d.z * 4.2 * far + 0.6], look: [s.x + d.x * 2.5, s.y * 0.5 + 0.2, s.z + d.z * 2.5] }
+  }
   // 🪜 계단·다리를 오르는 중: 계단 아래쪽(비탈 아래)에서, 산 쪽으로 살짝 비켜 위로 올려다본다.
   // 마을 쪽 나무가 끼지 않고, 올라가는 계단과 꼭대기 출발선이 앞에 보인다
   if (groundY(s.x, s.z) > 0.25) {
@@ -652,6 +662,7 @@ export function Player({
         s.z = p.z
         if (t - r.at > READY_SECS) {
           r.phase = 'down'
+          r.obs = fairLayout(sledSeed()) // 🎲 지금 보이는 배치로 내려간다
           say(r.power >= POWER_MAX ? '풀파워 출발!! 🚀' : '출발~! 🛷', 1.2)
         }
       } else {
@@ -690,7 +701,8 @@ export function Player({
           r.wow = true
           say(['와아아아~ 🎢', '꺄아아악 ❄️', '슝~~~ 🛷'][Math.floor(Math.random() * 3)], 1.6)
         }
-        if (r.air > 0.3 && s.say?.startsWith('슈') !== true) say('슈우웅~ 🚀', 0.8)
+        if (r.s > SPACE_AT && s.say?.startsWith('우') !== true) say('우주로오오~~ 🌌🚀', 2)
+        else if (r.air > 0.3 && s.say?.startsWith('슈') !== true) say('슈우웅~ 🚀', 0.8)
         if (r.pillowed) {
           popOn(s, '💥')
           say(['통! 🎈', '뽀잉~ 🎈', '으악 튕겼다 💫'][Math.floor(Math.random() * 3)], 1)
@@ -703,6 +715,12 @@ export function Player({
           ride.current = null
           game.sledLive = null
           s.pose = 'stand'
+          if (res === 'space') {
+            // 🌌 우주로 날아갔다가 타는 곳으로 돌아온다
+            const g = sledPoint(SLED.len + SLED.gate, SLED.track + 1.2)
+            s.x = g.x
+            s.z = g.z
+          }
           const q = resolve(s.x, s.z)
           s.x = q.x
           s.z = q.z
@@ -711,6 +729,9 @@ export function Player({
             popOn(s, '💫')
             knock.current = { x: -SLED_DIR.x * 3, z: -SLED_DIR.z * 3 }
             say(`쾅! 장애물이랑 박치기 💫 ${dist}m`, 2.4)
+          } else if (res === 'space') {
+            popOn(s, '🌌')
+            say(`우주까지 날아갔다 왔어요!! 🚀 ${dist}m`, 3)
           } else say(`${dist}m! ${['🛷', '❄️', '😝', '🌀'][Math.floor(Math.random() * 4)]}`, 2.4)
           game.finish.sled?.(dist, res === 'crash')
         }

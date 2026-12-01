@@ -818,8 +818,11 @@ button:focus-visible { box-shadow: var(--ring); }
 }
 /* 🛷 꼭대기 Space 연타 게이지 */
 .mash {
-  position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; text-align: center;
-  font-family: var(--font-display); color: #fff; text-shadow: 0 3px 14px rgba(20, 10, 50, 0.7); animation: mash-pop 0.12s ease-out;
+  position: fixed; left: 50%; top: 66%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; text-align: center;
+  font-family: var(--font-display); color: #fff; text-shadow: 0 2px 8px rgba(20, 10, 50, 0.6); animation: mash-pop 0.12s ease-out;
+  /* 흰 눈 위에서도 보이게: 어두운 카드 (쿠키 몸에 가리지 않게 화면 아래쪽) */
+  padding: 14px 26px 12px; border-radius: 26px; background: rgba(28, 22, 64, 0.82); box-shadow: 0 14px 40px rgba(10, 6, 30, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
 @keyframes mash-pop { from { transform: translate(-50%, -50%) scale(1.08); } }
 .mash-count { font-size: 64px; font-weight: 900; line-height: 1; color: #ffe27a; }

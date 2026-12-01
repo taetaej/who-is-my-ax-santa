@@ -55,22 +55,23 @@ describe('💬 반응', () => {
 
 import { RECORD_MAX } from '../gameRules'
 import { POWER_MAX, SLED_FAR, bump, newRide, sledDistance, stepDown } from './sledRide'
-import { SLED_OBSTACLES } from './world'
+import { SLED_JUMPS, SLED_OBSTACLES, SPACE_AT, sledLocal } from './world'
 
-/** 꼭대기에서 출발해 끝날 때까지. slalom = 눈사람 옆으로 비켜 가기 */
-function slide(power: number, slalom: boolean) {
-  const r = newRide(-0.5, 0)
+/** 꼭대기에서 출발해 끝날 때까지. slalom = 눈사람·선물상자가 앞에 있을 때만 살짝 비켜 가기 (사람처럼). push = 비탈에서 뒤에서 박힌 힘 */
+function slide(power: number, slalom: boolean, lane = 1.9, push = 0) {
+  const r = newRide(-0.5, 0, lane, lane)
+  r.w = lane
   r.phase = 'down'
   r.power = power
-  let res: 'go' | 'stop' | 'crash' = 'go'
+  let res: 'go' | 'stop' | 'crash' | 'space' = 'go'
   let maxAir = 0
-  for (let i = 0; i < 60 * 40 && res === 'go'; i++) {
+  for (let i = 0; i < 60 * 80 && res === 'go'; i++) {
     let side = 0
     if (slalom) {
-      const next = SLED_OBSTACLES.find((o) => o.s > r.s - 0.6)
-      const aim = next ? (next.w < 0 ? next.w + 0.9 : next.w - 0.9) : 0
-      side = Math.max(-1, Math.min(1, (aim - r.w) * 5))
+      const next = SLED_OBSTACLES.find((o) => o.kind !== 'bumper' && o.s > r.s - 0.6 && o.s < r.s + 3)
+      if (next && Math.abs(next.w - r.w) < 0.75) side = r.w >= next.w ? 1 : -1
     }
+    if (push && Math.abs(r.s - 10) < 0.05) r.v += push
     res = stepDown(r, 1 / 60, side)
     maxAir = Math.max(maxAir, r.air)
   }
@@ -82,7 +83,16 @@ describe('🛷 썰매 기록', () => {
     expect(RECORD_MAX.sled).toBeCloseTo(SLED_FAR, 5)
   })
   it('똑바로만 가면 슬라롬 눈사람에 박는다', () => {
-    expect(slide(POWER_MAX, false).res).toBe('crash')
+    expect(slide(POWER_MAX, false, 0).res).toBe('crash')
+  })
+  it('중간 점프대로 날면 그 아래 장애물에 안 박힌다', () => {
+    const r = newRide(SLED_JUMPS[1].end - 0.3, 0, 1.6)
+    r.phase = 'down'
+    r.w = 1.6 // 19.8m 선물상자 줄
+    r.v = 6
+    let res = 'go'
+    for (let i = 0; i < 60 && res === 'go' && r.s < 20.2; i++) res = stepDown(r, 1 / 60, 0)
+    expect(res).toBe('go')
   })
   it('점프대에서 날아오른다', () => {
     expect(slide(2, true).maxAir).toBeGreaterThan(0.5)
@@ -93,7 +103,13 @@ describe('🛷 썰매 기록', () => {
     expect(weak.res).toBe('stop')
     expect(strong.res).toBe('stop')
     expect(strong.dist).toBeGreaterThan(weak.dist + 2)
-    expect(strong.dist).toBeLessThanOrEqual(SLED_FAR)
+    expect(strong.dist).toBeLessThan(SPACE_AT) // 혼자 힘으로는 우주까지 쉽지 않다
+  })
+  it('🚀 빠르게 오면 우주 점프대에서 우주로 날아가고, 날아간 거리까지 기록된다', () => {
+    const fly = slide(POWER_MAX, true, 1.9, 1.6)
+    expect(fly.res).toBe('space')
+    expect(fly.dist).toBeGreaterThan(SPACE_AT + 3)
+    expect(fly.dist).toBeLessThanOrEqual(SLED_FAR)
   })
   it('썰매끼리 부딪히면 옆으로 튕기고, 뒤에서 박은 쪽은 느려진다', () => {
     const r = newRide(3, 0)
@@ -137,6 +153,15 @@ describe('🛷 여럿이 타는 넓은 썰매장', () => {
     expect(pillowed).toBe(true)
     expect(Math.abs(r.wv)).toBeGreaterThan(1)
   })
+  it('자리 ↔ (s, w) 가 서로 맞는다 (우주까지)', () => {
+    for (const s of [-3, 0, 10, 18.5, 22, 28, SPACE_AT, SPACE_AT + 6])
+      for (const w of [-3, 0, 2.5]) {
+        const p = sledPoint(s, w)
+        const q = sledLocal(p.x, p.z)
+        expect(q.s).toBeCloseTo(s, 4)
+        expect(q.w).toBeCloseTo(w, 4)
+      }
+  })
   it('산과 계단이 섬 안에 있다', () => {
     for (const [s, w] of [
       [-SLED.deck - SLED.back, -SLED.half],
@@ -144,5 +169,38 @@ describe('🛷 여럿이 타는 넓은 썰매장', () => {
       [SLED.len + SLED.run, -SLED.track - 0.6],
     ])
       expect(Math.hypot(sledPoint(s, w).x, sledPoint(s, w).z)).toBeLessThan(ISLAND_EDGE - 1)
+  })
+})
+
+import { FAIR_MAX, FAIR_MIN, fairLayout, practiceRun } from './sledRide'
+import { SLED_GAP, sledLayout, sledSeed } from './world'
+
+describe('🎲 장애물 랜덤 배치', () => {
+  it('같은 시간대(5분)에는 모두에게 같은 배치, 시간대가 바뀌면 다른 배치', () => {
+    const t = Date.UTC(2026, 11, 3, 1, 2, 0)
+    expect(sledSeed(t)).toBe(sledSeed(t + 60_000))
+    expect(fairLayout(sledSeed(t))).toEqual(fairLayout(sledSeed(t + 60_000)))
+    expect(fairLayout(sledSeed(t))).not.toEqual(fairLayout(sledSeed(t + 5 * 60_000)))
+  })
+  it('줄마다 지나갈 틈이 있고, 점프대 위에는 장애물이 없다', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const obs = sledLayout(seed)
+      const forest = obs.filter((o) => o.kind !== 'bumper')
+      for (const a of forest)
+        for (const b of forest) if (a !== b && Math.abs(a.s - b.s) < 1) expect(Math.abs(a.w - b.w)).toBeGreaterThanOrEqual(SLED_GAP)
+      for (const o of obs) {
+        expect(Math.abs(o.w)).toBeLessThan(SLED.track)
+        for (const J of SLED_JUMPS) expect(o.s > J.end - J.len - 0.3 && o.s < J.end + 0.2).toBe(false)
+        expect(o.s).toBeLessThan(SPACE_AT - SLED.spaceLen)
+      }
+    }
+  })
+  it('쓰는 배치는 난이도가 비슷하다 (혼자 잘 타면 24~30m)', () => {
+    for (let seed = 1000; seed < 1030; seed++) {
+      const obs = fairLayout(seed)
+      const best = Math.max(...[-1.9, -0.65, 0.65, 1.9].map((l) => practiceRun(obs, l).dist))
+      expect(best).toBeGreaterThanOrEqual(FAIR_MIN)
+      expect(best).toBeLessThanOrEqual(FAIR_MAX)
+    }
   })
 })

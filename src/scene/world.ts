@@ -106,7 +106,8 @@ export function onIce(x: number, z: number): boolean {
 }
 
 // ── 🛷 큰 썰매 산 ─────────────────────────────────────────────
-// 섬 왼쪽 바깥 링. 꼭대기(앞쪽 왼편)에서 뒤쪽으로 길게 내려온다. 넓은 비탈(여럿이 나란히) → 범퍼 눈더미 → 점프대 → 장애물 숲 → 끝.
+// 섬 왼쪽 바깥 링. 꼭대기(앞쪽 왼편)에서 뒤쪽으로 길게 내려온다. 넓은 비탈(여럿이 나란히) → 범퍼 눈더미 → 점프대 → 장애물 숲
+// (중간 점프대로 한 줄을 날아 넘을 수 있다) → 🚀 섬 끝 우주 점프대 (빠르면 우주로 날아가고, 날아간 거리까지 기록).
 // s = 꼭대기 출발점에서 내려온 거리, w = 옆으로 비킨 거리 (+ 가 마을 쪽)
 const SLED_FROM = { x: -24.0, z: 10.2 } // 꼭대기 출발점
 const SLED_TO = { x: -23.2, z: -16 } // 다 미끄러진 끝 (방향만 쓴다)
@@ -117,12 +118,21 @@ export const SLED = {
   deck: 2.2, // 꼭대기 평평한 곳 (여럿이 줄 서서 출발)
   track: 2.8, // 썰매 길 반폭 (네 명이 나란히)
   half: 5.0, // 산 반폭
-  run: 16, // 비탈 끝에서 평지로 미끄러지는 최대 거리
+  run: 18, // 비탈 끝에서 우주 점프대 끝(섬 가장자리)까지 (12/1: 16 → 18, 끝에 우주 점프대)
   gate: 1.0, // 비탈 끝에서 타는 곳까지
-  jump: 15.4, // 점프대 끝 (여기서 날아오른다)
+  jump: 15.4, // 첫 점프대 끝 (여기서 날아오른다)
   jumpLen: 1.8, // 점프대 오르막 길이
   jumpH: 0.7, // 점프대 높이
+  spaceLen: 2.4, // 🚀 우주 점프대 오르막 길이 (끝 = len + run, 섬 가장자리)
+  spaceH: 0.6, // 우주 점프대 높이
 } as const
+/** 🚀 우주 점프대 끝 (여기를 지나면 우주) */
+export const SPACE_AT = SLED.len + SLED.run
+/** 평지의 점프대들 (end = 날아오르는 끝, len = 오르막 길이, h = 높이). 날고 있는 동안은 장애물 위로 지나간다 */
+export const SLED_JUMPS: readonly { end: number; len: number; h: number }[] = [
+  { end: SLED.jump, len: SLED.jumpLen, h: SLED.jumpH },
+  { end: 19.0, len: 1.4, h: 0.55 }, // 12/1: 장애물 숲 첫 두 줄을 날아 넘는 점프대
+]
 const SLED_LEN = Math.hypot(SLED_TO.x - SLED_FROM.x, SLED_TO.z - SLED_FROM.z)
 /** 내려가는 방향 */
 export const SLED_DIR = { x: (SLED_TO.x - SLED_FROM.x) / SLED_LEN, z: (SLED_TO.z - SLED_FROM.z) / SLED_LEN }
@@ -137,7 +147,7 @@ export function sledLocal(x: number, z: number) {
 }
 /** 출발 줄: 꼭대기에서 고를 수 있는 자리 (←→ 로 옮긴다) */
 export const SLED_LANES = [-1.9, -0.65, 0.65, 1.9] as const
-/** 장애물. snowman·gift 는 박으면 끝, bumper(통통 눈더미)는 옆으로 튕겨 낸다 */
+/** 장애물. snowman·gift 는 박으면 끝, bumper(통통 눈더미)는 옆으로 튕겨 낸다. 아래 SLED_OBSTACLES 는 기본 배치 (테스트용), 실제로는 sledLayout */
 export type SledObstacle = { s: number; w: number; kind: 'snowman' | 'gift' | 'bumper' }
 export const SLED_OBSTACLES: readonly SledObstacle[] = [
   // 비탈: 범퍼 눈더미가 길을 어지럽힌다
@@ -155,12 +165,70 @@ export const SLED_OBSTACLES: readonly SledObstacle[] = [
   { s: 26.0, w: -0.5, kind: 'gift' },
   { s: 26.2, w: 2.2, kind: 'snowman' },
 ]
+// 🎲 장애물 배치는 5분마다 바뀐다 (길을 외우지 못하게). 시각으로 정하니 모두에게 같은 배치가 보인다.
+// 타는 동안에는 출발할 때의 배치를 그대로 쓴다 (sledRide.Ride.obs)
+export const SLED_SHUFFLE_MS = 5 * 60_000
+export const sledSeed = (now = Date.now()) => Math.floor(now / SLED_SHUFFLE_MS)
+function rng(seed: number) {
+  let a = (seed * 2654435761) >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+/** 줄마다 놓을 자리 (서로 SLED_GAP 이상 떨어지게 → 썰매가 지나갈 틈이 꼭 있다) */
+export const SLED_GAP = 1.9
+const FOREST_ROWS = [
+  { s: 19.7, n: 2 },
+  { s: 21.9, n: 1 },
+  { s: 24.0, n: 2 },
+  { s: 26.1, n: 2 },
+]
+const SLOPE_BUMPERS = [4.6, 6.4, 8.2, 12.2]
+/** 길 폭 어디서 곧장 내려와도 장애물 하나에는 걸린다 */
+export const blocksEveryLine = (ws: number[]) => {
+  for (let w = -2.6; w <= 2.6; w += 0.2) if (!ws.some((x) => Math.abs(x - w) < 0.75)) return false
+  return true
+}
+export function sledLayout(seed: number): SledObstacle[] {
+  const r = rng(seed)
+  const between = (a: number, b: number) => a + (b - a) * r()
+  const out: SledObstacle[] = []
+  // 비탈: 범퍼 눈더미 (마지막 둘은 길 양쪽으로 갈라서 가운데를 비운다)
+  for (const s of SLOPE_BUMPERS) out.push({ s: s + between(-0.3, 0.3), w: between(-2.1, 2.1), kind: 'bumper' })
+  out.push({ s: 12.4, w: -out[out.length - 1].w || 1.8, kind: 'bumper' })
+  // 장애물 숲: 줄마다 1~2개, 서로 떨어지게. 어느 줄로 곧장 가든 한 번은 막히게 (그냥 직진으로는 못 간다)
+  let rows: number[][] = []
+  for (let attempt = 0; attempt < 40; attempt++) {
+    rows = FOREST_ROWS.map((row) => {
+      const ws: number[] = []
+      for (let tries = 0; ws.length < row.n && tries < 50; tries++) {
+        const w = between(-2.3, 2.3)
+        if (ws.every((x) => Math.abs(x - w) >= SLED_GAP)) ws.push(w)
+      }
+      return ws
+    })
+    if (blocksEveryLine(rows.flat())) break
+  }
+  FOREST_ROWS.forEach((row, i) => {
+    for (const w of rows[i]) out.push({ s: row.s + between(-0.2, 0.2), w, kind: r() < 0.5 ? 'snowman' : 'gift' })
+  })
+  return out
+}
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 /** 산 가운데 줄의 높이 (점프대 포함) */
 export function sledProfile(s: number): number {
   if (s >= SLED.len) {
-    const j = s - (SLED.jump - SLED.jumpLen)
-    return j > 0 && j <= SLED.jumpLen ? SLED.jumpH * (j / SLED.jumpLen) : 0
+    for (const J of SLED_JUMPS) {
+      const j = s - (J.end - J.len)
+      if (j > 0 && j <= J.len) return J.h * (j / J.len)
+    }
+    // 🚀 우주 점프대: 끝으로 갈수록 가파르게 (스키 점프처럼)
+    const k = (s - (SPACE_AT - SLED.spaceLen)) / SLED.spaceLen
+    return k > 0 && k <= 1 ? SLED.spaceH * k * k : 0
   }
   if (s >= 0) return SLED.h * (0.5 + 0.5 * Math.cos((Math.PI * s) / SLED.len))
   if (s >= -SLED.deck) return SLED.h
@@ -194,7 +262,7 @@ export function snowHeight(x: number, z: number): number {
   return snowY(s, w)
 }
 function snowY(s: number, w: number): number {
-  if (s < -SLED.deck - SLED.back || s > SLED.jump || Math.abs(w) > SLED.half) return 0
+  if (s < -SLED.deck - SLED.back || s > SPACE_AT || Math.abs(w) > SLED.half) return 0
   if (s >= SLED.len) return Math.abs(w) < SLED.track ? sledProfile(s) : 0
   return sledProfile(s) * sledSide(w)
 }

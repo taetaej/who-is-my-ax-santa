@@ -6,8 +6,9 @@ import { TextSign } from './TextSign'
 import { M } from './materials'
 import { Snowman } from './props'
 import { SpotLabel } from './Spots'
+import { fairLayout } from './sledRide'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { BRIDGE_Y, SLED, SLED_OBSTACLES, SLED_ROT, STAIRS, groundY, sledPoint, sledProfile, snowHeight, stairY } from './world'
+import { BRIDGE_Y, SLED, SLED_JUMPS, SLED_ROT, SLED_SHUFFLE_MS, SPACE_AT, STAIRS, groundY, sledPoint, sledProfile, sledSeed, snowHeight, stairY } from './world'
 
 // 🛷 AX 썰매 레이스: 넓은 산(네 줄), 출발 현수막, 범퍼 눈더미, 점프대, 눈사람·선물상자 숲, 거리 표지판, 깃발, 타는 곳. 높이 계산은 world.ts 의 groundY 와 같다.
 
@@ -205,10 +206,22 @@ function Bumper() {
   )
 }
 
+const NEON = new THREE.MeshStandardMaterial({ color: '#36d6ff', emissive: '#36d6ff', emissiveIntensity: 1.2, roughness: 0.3 })
 const SPONSOR_S = 12.6 // 비탈 끝 바로 지나서 (점프대 앞)
 const SPONSOR_POLE = new THREE.MeshStandardMaterial({ color: '#ffcf4a', roughness: 0.35, metalness: 0.5 })
 
+/** 🎲 지금 시각의 장애물 배치 (5분마다 바뀐다) */
+function useSledLayout() {
+  const [seed, setSeed] = useState(sledSeed)
+  useEffect(() => {
+    const t = setInterval(() => setSeed(sledSeed()), 2000)
+    return () => clearInterval(t)
+  }, [])
+  return useMemo(() => fairLayout(seed), [seed])
+}
+
 export function SledHill({ boards = false }: { boards?: boolean }) {
+  const obstacles = useSledLayout()
   const hill = useHillGeometry(-SLED.deck - SLED.back, SLED.len, -SLED.half, SLED.half, 0, 28)
   const track = useHillGeometry(-SLED.deck, SLED.len + SLED.run, -SLED.track, SLED.track, 0.03, 20)
   // 줄 구분선 세 개 (네 줄)
@@ -217,7 +230,7 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
   const laneC = useHillGeometry(0, SLED.len + SLED.run, 1.26, 1.32, 0.05, 1)
   const flags = useMemo(() => {
     const out: { x: number; z: number; y: number; i: number }[] = []
-    for (let k = 0; k < 17; k++) {
+    for (let k = 0; k < 18; k++) {
       const s = -0.6 + k * 1.7
       for (const side of [-1, 1]) {
         const p = sledPoint(s, side * (SLED.track + 0.3))
@@ -242,7 +255,6 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
   const board = sledPoint(SLED.len + SLED.gate + 1.6, SLED.track + 3.4)
   const gate = sledPoint(SLED.len + SLED.gate, SLED.track + 1.2)
   const label = sledPoint(-SLED.deck * 0.5)
-  const lip = sledPoint(SLED.jump - 0.05)
   const start = sledPoint(-0.15)
   const startY = sledProfile(-0.15)
   // 💰 결승 아치: BudgetOpt 2.0 presents (스폰서 광고)
@@ -251,6 +263,13 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
     [],
   )
   const arch = sledPoint(SPONSOR_S)
+  // 🚀 우주 점프대 (섬 끝): 끝 줄 + 양옆 네온 기둥 + 현수막
+  const spaceSign = useMemo(
+    () => new THREE.MeshStandardMaterial({ map: textTexture('🚀 우주 점프대 · SPACE JUMP 🌌', 1024, 128, '#1c1540', '#9fe8ff', '900 60px "Pretendard", "Apple SD Gothic Neo", sans-serif'), side: THREE.DoubleSide, roughness: 0.6, emissive: '#2a1d6e', emissiveIntensity: 0.4 }),
+    [],
+  )
+  const spaceLip = sledPoint(SPACE_AT - 0.05)
+  const spaceGate = sledPoint(SPACE_AT - SLED.spaceLen - 0.6)
   const parked = [0, 1, 2].map((i) => sledPoint(SLED.len + SLED.gate - 0.5 + i * 0.6, -(SLED.track + 1.0)))
   return (
     <group>
@@ -305,15 +324,35 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
         <planeGeometry args={[SLED.track * 2 + 0.5, 0.6]} />
       </mesh>
       {/* 점프대 끝: 빨간 줄 */}
-      <mesh position={[lip.x, SLED.jumpH + 0.04, lip.z]} rotation={[0, SLED_ROT, 0]} material={STRIPE}>
-        <boxGeometry args={[SLED.track * 2, 0.06, 0.14]} />
+      {SLED_JUMPS.map((J) => {
+        const p = sledPoint(J.end - 0.05)
+        return (
+          <mesh key={J.end} position={[p.x, J.h + 0.04, p.z]} rotation={[0, SLED_ROT, 0]} material={STRIPE}>
+            <boxGeometry args={[SLED.track * 2, 0.06, 0.14]} />
+          </mesh>
+        )
+      })}
+      {/* 🚀 우주 점프대: 끝 줄과 그 앞 아치 */}
+      <mesh position={[spaceLip.x, SLED.spaceH + 0.04, spaceLip.z]} rotation={[0, SLED_ROT, 0]} material={NEON}>
+        <boxGeometry args={[SLED.track * 2, 0.07, 0.16]} />
+      </mesh>
+      {[-1, 1].map((side) => {
+        const p = sledPoint(SPACE_AT - SLED.spaceLen - 0.6, side * (SLED.track + 0.25))
+        return (
+          <mesh key={side} position={[p.x, 1.5, p.z]} material={NEON}>
+            <cylinderGeometry args={[0.08, 0.08, 3, 10]} />
+          </mesh>
+        )
+      })}
+      <mesh position={[spaceGate.x, 2.85, spaceGate.z]} rotation={[0, SLED_ROT, 0]} material={spaceSign}>
+        <planeGeometry args={[SLED.track * 2 + 0.5, 0.62]} />
       </mesh>
       {/* 장애물: 눈사람·선물상자(박으면 끝), 범퍼 눈더미(통!) */}
-      {SLED_OBSTACLES.map((o, i) => {
+      {obstacles.map((o, i) => {
         const p = sledPoint(o.s, o.w)
         const y = groundY(p.x, p.z)
         return (
-          <group key={i} position={[p.x, y, p.z]}>
+          <group key={`${o.s.toFixed(2)}:${o.w.toFixed(2)}`} position={[p.x, y, p.z]}>
             {o.kind === 'snowman' ? (
               <Snowman position={[0, 0, 0]} rotation={SLED_ROT + Math.PI} scale={0.7} />
             ) : o.kind === 'gift' ? (
@@ -344,7 +383,7 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
       <SpotLabel position={[label.x, SLED.h + 3.6, label.z]} text="🛷 AX 썰매 레이스 · 여럿이 같이!" />
       <SpotLabel position={[gate.x, 1.4, gate.z]} text="🛷 타는 곳 · 🪜 계단으로" />
       {boards && <RecordFlags />}
-      {boards && <RecordBoard kind="sled" footer="Space 연타 · ←→ 줄 고르기 · 쿵쿵 범퍼카!" position={[board.x, 0, board.z]} rotation={0.2} />}
+      {boards && <RecordBoard kind="sled" footer={`Space 연타 · ←→ 줄 고르기 · 🎲 장애물은 ${SLED_SHUFFLE_MS / 60_000}분마다 바뀌어요`} position={[board.x, 0, board.z]} rotation={0.2} />}
     </group>
   )
 }
@@ -376,7 +415,8 @@ function RecordFlags() {
     <>
       {flags.map((f) => {
         const k = FLAG_KIND[f.key]
-        const p = sledPoint(f.best, k.w)
+        const at = Math.min(f.best, SPACE_AT - SLED.spaceLen - 0.3) // 🌌 우주 기록은 점프대 앞에 세운다
+        const p = sledPoint(at, k.w)
         const y = groundY(p.x, p.z)
         return (
           <group key={f.key} position={[p.x, y, p.z]} rotation={[0, SLED_ROT + Math.PI, 0]}>

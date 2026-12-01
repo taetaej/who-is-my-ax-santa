@@ -3,15 +3,20 @@
 //   ready → 꼭대기에서 Space 연타로 출발 힘을 모은다 (화면 가운데 게이지). ←→ 로 출발 줄을 옮긴다
 //   down  → 넓은 비탈을 여럿이 나란히 내려온다. 썰매끼리 쿵, 범퍼 눈더미에 통! 튕기고, 점프대에서 날아올라
 //           눈사람·선물상자 숲을 ←→ 로 피해 평지로 미끄러진다. 눈사람·선물상자에 박으면 거기서 끝
+//           중간 점프대로 장애물 한 줄을 날아 넘고, 🚀 섬 끝 우주 점프대에 닿으면 우주로 날아간다 ('space')
 // 기록 = 출발선에서 멈춘 곳까지 거리 (m)
 
-import { SLED, SLED_LANES, SLED_OBSTACLES, STAIRS, sledProfile } from './world'
+import { SLED, SLED_JUMPS, SLED_LANES, SLED_OBSTACLES, SPACE_AT, STAIRS, sledLayout, sledProfile, type SledObstacle } from './world'
 
 export const READY_SECS = 2.5 // 힘 모으는 시간
 export const CLIMB_SPEED = 4.2 // 계단 오르는 속도 (m/초)
 export const POWER_TAP = 0.25 // Space 한 번에 모이는 힘 (2.5초에 16번 누르면 풀파워)
 export const POWER_MAX = 4
-export const SLED_FAR = SLED.len + SLED.run // 여기서 더는 못 간다
+export const SLED_FAR = 90 // 기록 최댓값 (우주로 날아가도 여기까지만 센다)
+const FLAT = 1.9 // 평지 마찰
+const SPACE_G = 2.6 // 🌌 우주는 중력이 약하다
+const SPACE_KICK = 0.55 // 우주 점프대 끝에서 위로 튀는 비율
+const SPACE_FALL = -9 // 이만큼 떨어지면 우주 저편으로 (끝)
 export const BUMP_R = 0.95 // 썰매끼리 이 거리면 쿵
 export const STEER = 3.0 // ←→ 로 옆으로 가는 빠르기 (m/초)
 const PILLOW_R = 0.8 // 범퍼 눈더미에 이 거리면 통!
@@ -38,9 +43,10 @@ export type Ride = {
   taps: number // Space 누른 횟수
   pillowAt: number // 마지막으로 범퍼 눈더미에 튕긴 자리 (s). 같은 더미에 두 번 튕기지 않게
   pillowed: boolean // 이번 프레임에 범퍼에 튕겼다
+  obs: readonly SledObstacle[] // 🎲 이번에 탈 장애물 배치 (출발할 때 정한다)
 }
 
-export const newRide = (s: number, t: number, w = 0, lane = 0): Ride => ({
+export const newRide = (s: number, t: number, w = 0, lane = 0, obs: readonly SledObstacle[] = SLED_OBSTACLES): Ride => ({
   phase: 'up',
   s,
   w,
@@ -58,6 +64,7 @@ export const newRide = (s: number, t: number, w = 0, lane = 0): Ride => ({
   taps: 0,
   pillowAt: -10,
   pillowed: false,
+  obs,
 })
 
 /** 지금 자리 → 계단 아래 → 계단 꼭대기 → 나무 다리 건너 출발선의 내 줄 */
@@ -109,15 +116,19 @@ export function alongPath(path: { s: number; w: number }[], d: number) {
 export const sideLimit = (s: number) => (s > SLED.len ? SLED.track + 0.6 : SLED.track - 0.15)
 
 /** 내려가는 한 프레임. side = 방향키 (-1..1). 끝나면 'stop' 또는 'crash' */
-export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'crash' {
+export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'crash' | 'space' {
   const flat = r.s > SLED.len
   r.landed = false
   r.pillowed = false
-  if (r.air > 0 || r.vy > 0) {
+  if (r.air > 0 || r.vy > 0 || r.s > SPACE_AT) {
     // 공중: 마찰 없이 날아간다
-    r.vy -= GRAVITY * dt
+    const space = r.s > SPACE_AT
+    r.vy -= (space ? SPACE_G : GRAVITY) * dt
     r.air += r.vy * dt
-    if (r.air <= 0) {
+    if (space) {
+      // 🌌 우주: 땅이 없다. 충분히 떨어지면 끝
+      if (r.air < SPACE_FALL) return 'space'
+    } else if (r.air <= 0) {
       r.air = 0
       r.vy = 0
       r.landed = true
@@ -126,15 +137,22 @@ export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'cr
   } else {
     // 땅 위: 비탈이면 빨라지고, 평지는 마찰. 방향을 틀면 조금씩 느려진다 (덜 틀수록 멀리 간다)
     const slope = (sledProfile(r.s - 0.05) - sledProfile(r.s + 0.05)) / 0.1
-    r.v = Math.max(0, r.v + (6.4 * slope - (flat ? 1.9 : 0.3) - 0.02 * r.v * r.v - 0.7 * Math.abs(side)) * dt)
+    r.v = Math.max(0, r.v + (6.4 * slope - (flat ? FLAT : 0.3) - 0.02 * r.v * r.v - 0.7 * Math.abs(side)) * dt)
   }
   if (r.s < 0.8) r.v = Math.max(r.v, 1.2 + r.power * 1.35) // 출발: 모은 힘으로 밀고 나간다
   const before = r.s
   r.s = Math.min(SLED_FAR, r.s + r.v * dt)
   // 점프대 끝을 지나면 날아오른다 (땅 높이가 갑자기 0 이 되니, 그 높이에서 시작)
-  if (r.air === 0 && r.vy === 0 && before < SLED.jump && r.s >= SLED.jump && r.v > 2) {
-    r.air = SLED.jumpH
-    r.vy = r.v * KICK
+  for (const J of SLED_JUMPS)
+    if (r.air === 0 && r.vy === 0 && before < J.end && r.s >= J.end && r.v > 2) {
+      r.air = J.h
+      r.vy = r.v * KICK
+    }
+  // 🚀 우주 점프대 끝: 섬을 떠나 우주로
+  if (r.air === 0 && r.vy === 0 && before < SPACE_AT && r.s >= SPACE_AT) {
+    r.air = SLED.spaceH
+    r.vy = Math.max(1.5, r.v * SPACE_KICK)
+    r.v = Math.max(r.v, 1)
   }
   const lim = sideLimit(r.s)
   r.w += (side * STEER + r.wv) * dt
@@ -144,7 +162,7 @@ export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'cr
   }
   r.wv *= Math.exp(-dt * 3)
   if (r.air < 0.5) {
-    for (const o of SLED_OBSTACLES) {
+    for (const o of r.obs) {
       const d = Math.hypot(o.s - r.s, o.w - r.w)
       if (o.kind === 'bumper') {
         // 통! 옆으로 튕겨 나가고 조금 느려진다 (끝나지는 않는다)
@@ -171,6 +189,44 @@ export function bump(r: Ride, other: { s: number; w: number }, t: number): boole
   if (other.s > r.s) r.v *= 0.55 // 내가 뒤에서 박음
   else r.v += 1.6 // 뒤에서 박혔다: 밀려서 빨라진다
   return true
+}
+
+/** 연습 주행: 풀파워로 출발해, 눈사람·선물상자가 바로 앞에 있을 때만 살짝 비켜 간다 (사람처럼). 배치 난이도 재기·테스트용 */
+export function practiceRun(obs: readonly SledObstacle[], lane: number, push = 0) {
+  const r = newRide(-0.5, 0, lane, lane, obs)
+  r.w = lane
+  r.phase = 'down'
+  r.power = POWER_MAX
+  let res: ReturnType<typeof stepDown> = 'go'
+  for (let i = 0; i < 60 * 80 && res === 'go'; i++) {
+    let side = 0
+    const next = obs.find((o) => o.kind !== 'bumper' && o.s > r.s - 0.6 && o.s < r.s + 3)
+    if (next && Math.abs(next.w - r.w) < 0.75) side = r.w >= next.w ? 1 : -1
+    if (push && Math.abs(r.s - 10) < 0.05) r.v += push
+    res = stepDown(r, 1 / 60, side)
+  }
+  return { res, dist: sledDistance(r.s) }
+}
+
+/** 🎲 공정한 배치: 연습 주행으로 재서, 혼자 잘 타면 24~30m 쯤 나오는 배치만 쓴다 (너무 쉽거나 어려운 5분이 없게) */
+export const FAIR_MIN = 24
+export const FAIR_MAX = 30
+const fairCache = new Map<number, readonly SledObstacle[]>()
+export function fairLayout(seed: number): readonly SledObstacle[] {
+  const hit = fairCache.get(seed)
+  if (hit) return hit
+  let pick = sledLayout(seed * 64)
+  for (let k = 0; k < 64; k++) {
+    const obs = sledLayout(seed * 64 + k)
+    const best = Math.max(...SLED_LANES.map((l) => practiceRun(obs, l).dist))
+    if (best >= FAIR_MIN && best <= FAIR_MAX) {
+      pick = obs
+      break
+    }
+  }
+  if (fairCache.size > 8) fairCache.clear()
+  fairCache.set(seed, pick)
+  return pick
 }
 
 /** 기록 (소수 첫째 자리 m) */

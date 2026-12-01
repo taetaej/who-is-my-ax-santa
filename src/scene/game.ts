@@ -4,6 +4,10 @@
 import type { RecordBoard, XpBoard } from '../api'
 import { AMMO_MAX, HP_MAX, type RecordKind, type XpKind } from '../gameRules'
 
+// 개발 중: 이 파일(또는 gameRules)이 바뀌면 화면 전체를 새로 불러온다.
+// 부분 교체하면 3D 장면과 HUD 가 서로 다른 상태를 보게 돼서 썰매 게이지 같은 것이 안 뜬다
+import.meta.hot?.accept(() => location.reload())
+
 export const game = {
   hp: HP_MAX,
   ammo: AMMO_MAX,

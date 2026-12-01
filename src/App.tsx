@@ -59,7 +59,7 @@ export function App() {
   const [carol, setCarol] = useState(0)
   const [overview, setOverview] = useState(false) // 🗺️ 마을 전경 보기
   const [more, setMore] = useState(false) // ☰ 더보기 메뉴
-  const [photoMode, setPhotoMode] = useState(false) // 📸 보너스 미션: 사진 찍기
+  const [photoMode, setPhotoMode] = useState(false) // 📸 사진 찍기 (언제든 · 내 컴퓨터에 저장. 산타 주간엔 보너스 미션 제출도)
   // 🎓 처음 들어온 사람은 조작 튜토리얼 (끝내면 다시 안 나옴, 더보기 → 튜토리얼 다시 하기)
   const [tutorial, setTutorial] = useState(false)
   // 더보기 메뉴는 밖을 누르거나 Esc 로 닫힌다
@@ -329,6 +329,7 @@ export function App() {
             <EmoteBar show={modal === null && !firstVisit && !photoMode} />
             {photoMode && modal === null && !firstVisit && (
               <PhotoMode
+                mission={!guest && me.phase === 'ACTIVE'}
                 onClose={() => setPhotoMode(false)}
                 onSaved={(text) => {
                   setToast(text)
@@ -372,6 +373,10 @@ export function App() {
                   <Orn icon={Crown} color="gold" size={22} />
                   랭킹
                 </button>
+                <button onClick={() => setPhotoMode(true)}>
+                  <Orn icon={Camera} color="red" size={22} />
+                  사진
+                </button>
                 <button onClick={() => setTutorial(true)}>
                   <Orn icon={Keyboard} color="blue" size={22} />
                   튜토리얼
@@ -408,6 +413,12 @@ export function App() {
                   </span>
                 )}
               </button>
+              <button onClick={() => setPhotoMode(true)}>
+                <Orn icon={Camera} color="red" size={22} />사진
+              </button>
+              <button onClick={() => setModal('look')}>
+                <Orn icon={PaintBrush} color="gold" size={22} />쿠키 꾸미기
+              </button>
               <div className={`more ${more ? 'open' : ''}`}>
                 <button onClick={() => setMore((v) => !v)} aria-expanded={more}>
                   <Orn icon={more ? X : List} color="snow" size={20} />더보기
@@ -421,9 +432,6 @@ export function App() {
                     <button onClick={() => setModal('profile')}>
                       <Orn icon={PencilSimple} color="blue" />내 프로필
                     </button>
-                    <button onClick={() => setModal('look')}>
-                      <Orn icon={PaintBrush} color="red" />쿠키 꾸미기
-                    </button>
                     <button onClick={() => setModal('rank')}>
                       <Orn icon={Crown} color="gold" />
                       산타 랭킹
@@ -432,12 +440,6 @@ export function App() {
                       <Orn icon={MapTrifold} color="green" />
                       {overview ? '전경 닫기' : '마을 전경 보기'}
                     </button>
-                    {me.phase === 'ACTIVE' && (
-                      <button onClick={() => setPhotoMode(true)}>
-                        <Orn icon={Camera} color="red" />
-                        사진 찍기
-                      </button>
-                    )}
                     <button onClick={() => setTutorial(true)}>
                       <Orn icon={Keyboard} color="blue" />
                       튜토리얼 다시 하기
