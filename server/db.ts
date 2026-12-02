@@ -159,6 +159,8 @@ async function migrate(q: Query) {
     primary key (player_id, day, kind)
   )`)
   await q(`alter table xp_daily add column if not exists last_at timestamptz`)
+  // 🔢 받은 횟수 (XP 하루 상한과 상관없이 센다 → 눈싸움 KO 순위). 12/2 에 생긴 칸이라 예전 줄은 비어 있고, 그때는 xp ÷ 한 번 양으로 센다
+  await q(`alter table xp_daily add column if not exists n int`)
   // 🤖 사람마다 하루에 부른 Claude 횟수 (API 요금 지키기)
   await q(`create table if not exists ai_calls (
     player_id int not null,

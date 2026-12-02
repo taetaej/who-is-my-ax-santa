@@ -648,20 +648,24 @@ app.post('/records/:kind', async (c) => {
   return c.json({ ...board, value: v, newBest, todayBest: !prevDay || v > Number(prevDay.best) + 1e-6, prevRank: before?.rank ?? null, passed })
 })
 
-// ⚔️ 눈싸움 명예의 전당: 행사 내내 기절시킨 수 (놀이 XP 'ko' 를 한 번에 주는 양으로 나눈 값, 하루 상한까지). 날마다 지우지 않는다
+// ⚔️ 눈싸움 명예의 전당: 행사 내내 기절시킨 수. 날마다 지우지 않는다
+// 12/2 고침: 예전엔 XP 로 세서 하루 상한(12번)에서 멈췄다 → 이제 받은 횟수 n 으로 센다 (n 이 없는 예전 줄만 xp ÷ 20)
 app.use('/arena/*', requireLogin)
 app.get('/arena/today', async (c) => {
   const q = await db()
-  const rows = await q<{ id: number; name: string; xp: number }>(
-    `select p.id, p.name, sum(x.xp)::int as xp from xp_daily x join players p on p.id = x.player_id where x.kind = 'ko' and x.xp > 0 group by p.id, p.name order by xp desc, p.name limit 5`,
+  const rows = await q<{ id: number; name: string; kos: number }>(
+    `select p.id, p.name, sum(coalesce(x.n, round(x.xp::numeric / $1::int)::int))::int as kos from xp_daily x join players p on p.id = x.player_id where x.kind = 'ko' and x.xp > 0 group by p.id, p.name order by kos desc, p.name limit 5`,
+    [XP_GAIN.ko],
   )
   // 📡 Reach Caster 집계: 행사 내내 마을 사람들이 눈덩이를 맞힌 총 횟수 (명중 + KO)
   const [sum] = await q<{ hit: number; ko: number }>(
-    `select coalesce(sum(xp) filter (where kind = 'hit'), 0)::int as hit, coalesce(sum(xp) filter (where kind = 'ko'), 0)::int as ko from xp_daily`,
+    `select coalesce(sum(coalesce(n, round(xp::numeric / $1::int)::int)) filter (where kind = 'hit'), 0)::int as hit,
+            coalesce(sum(coalesce(n, round(xp::numeric / $2::int)::int)) filter (where kind = 'ko'), 0)::int as ko from xp_daily`,
+    [XP_GAIN.hit, XP_GAIN.ko],
   )
-  const reach = Math.round(Number(sum?.hit ?? 0) / XP_GAIN.hit) + Math.round(Number(sum?.ko ?? 0) / XP_GAIN.ko)
+  const reach = Number(sum?.hit ?? 0) + Number(sum?.ko ?? 0)
   const me = c.get('me').id
-  return c.json({ reach, top: rows.map((r, i) => ({ rank: i + 1, name: r.name, kos: Math.round(Number(r.xp) / XP_GAIN.ko), me: r.id === me })) })
+  return c.json({ reach, top: rows.map((r, i) => ({ rank: i + 1, name: r.name, kos: Number(r.kos), me: r.id === me })) })
 })
 
 // ── ⭐ XP · 레벨 ─────────────────────────────────────────────
@@ -741,9 +745,10 @@ app.post('/xp', async (c) => {
   const q = await db()
   // 🔒 같은 종류를 너무 빨리 연달아 받으면 이번 건 0 으로 (콘솔 반복 호출 방지). 한 문장으로 처리해서 동시에 여러 번 보내도 같다
   const [row] = await q<{ xp: number }>(
-    `insert into xp_daily (player_id, day, kind, xp, last_at) values ($1, $2, $3, least($4::int, $5::int), now())
+    `insert into xp_daily (player_id, day, kind, xp, last_at, n) values ($1, $2, $3, least($4::int, $5::int), now(), 1)
      on conflict (player_id, day, kind) do update set
        xp = case when xp_daily.last_at > now() - make_interval(secs => $6) then xp_daily.xp else least(xp_daily.xp + $4::int, $5::int) end,
+       n = case when xp_daily.last_at > now() - make_interval(secs => $6) then xp_daily.n else coalesce(xp_daily.n, round(xp_daily.xp::numeric / $4::int)::int) + 1 end,
        last_at = case when xp_daily.last_at > now() - make_interval(secs => $6) then xp_daily.last_at else now() end
      returning xp`,
     [me.id, day, kind, XP_GAIN[kind], XP_DAILY_CAP[kind], XP_GAP[kind]],
