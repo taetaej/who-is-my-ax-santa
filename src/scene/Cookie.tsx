@@ -75,6 +75,11 @@ const HALO = new THREE.MeshStandardMaterial({ color: '#fff3b0', emissive: '#ffd8
 const DIAMOND = new THREE.MeshStandardMaterial({ color: '#d6f1ff', roughness: 0.12, metalness: 0.35, emissive: '#9fd8ff', emissiveIntensity: 0.18 })
 const COSMIC = new THREE.MeshStandardMaterial({ color: '#3a3c78', roughness: 0.35, metalness: 0.3, emissive: '#2a1a6a', emissiveIntensity: 0.35 })
 const GOLD_DOUGH = new THREE.MeshStandardMaterial({ color: '#e6b422', roughness: 0.3, metalness: 0.55 })
+// 🔓 Lv.9~13 꾸미기 재질
+const GUM = new THREE.MeshStandardMaterial({ color: '#ff8fc4', roughness: 0.25, transparent: true, opacity: 0.92 })
+const DENIM = new THREE.MeshStandardMaterial({ color: '#4166a8', roughness: 0.85 })
+const QUILT = new THREE.MeshStandardMaterial({ color: '#1d1b24', roughness: 0.35 })
+const QUILT_LINE = new THREE.MeshStandardMaterial({ color: '#4a4658', roughness: 0.4 })
 /** 특별한 반죽은 반짝이는 재질 */
 const SPECIAL_DOUGH: Partial<Record<Look['dough'], THREE.Material>> = { diamond: DIAMOND, cosmic: COSMIC, gold: GOLD_DOUGH }
 
@@ -96,6 +101,40 @@ const onHead = (x: number, y: number) => ell(x, y, HEAD_R * HEAD_SX, HEAD_R * HE
 
 type FaceLook = Pick<Look, 'eyes' | 'mouth' | 'cheek' | 'hat' | 'extra'>
 
+/** 🫧 풍선껌: 천천히 부풀었다가 톡 터지고 다시 */
+function GumBubble({ y, z }: { y: number; z: number }) {
+  const m = useRef<THREE.Mesh>(null)
+  const off = useMemo(() => Math.random() * 4, [])
+  useFrame(({ clock }) => {
+    if (!m.current) return
+    const k = ((clock.elapsedTime + off) % 4) / 4 // 0..1
+    const r = k < 0.85 ? 0.015 + (k / 0.85) * 0.075 : 0.012 // 부풀다가 → 톡
+    m.current.scale.setScalar(r)
+    m.current.position.z = z + r * 0.85
+  })
+  return (
+    <mesh ref={m} position={[0, y, z]} material={GUM}>
+      <sphereGeometry args={[1, 16, 12]} />
+    </mesh>
+  )
+}
+
+/** 😍 작은 하트 (하트 눈·볼 스티커) */
+function MiniHeart({ size = 1, material = HEART }: { size?: number; material?: THREE.Material }) {
+  return (
+    <group scale={[size, size, size * 0.45]}>
+      {[-1, 1].map((sx) => (
+        <mesh key={sx} position={[sx * 0.016, 0.01, 0]} material={material}>
+          <sphereGeometry args={[0.021, 10, 8]} />
+        </mesh>
+      ))}
+      <mesh position={[0, -0.01, 0]} rotation={[0, 0, Math.PI / 4]} material={material}>
+        <boxGeometry args={[0.033, 0.033, 0.03]} />
+      </mesh>
+    </group>
+  )
+}
+
 /** 얼굴: 눈·입·볼 (+ 루돌프 코, 안경) */
 function Face({ look }: { look: FaceLook }) {
   const EX = 0.085
@@ -104,6 +143,12 @@ function Face({ look }: { look: FaceLook }) {
     const x = side * EX
     const z = onHead(x, EY)
     const kind = look.eyes === 'wink' ? (side === 1 ? 'happy' : 'sparkle') : look.eyes
+    if (kind === 'heart')
+      return (
+        <group key={side} position={[x, EY, z + 0.004]}>
+          <MiniHeart size={1.25} />
+        </group>
+      )
     if (kind === 'happy' || kind === 'sleepy')
       // ^ (웃는 눈) / ‿ (졸린 눈)
       return (
@@ -155,6 +200,24 @@ function Face({ look }: { look: FaceLook }) {
             <torusGeometry args={[0.022, 0.009, 6, 12, Math.PI]} />
           </mesh>
         ))}
+      {look.mouth === 'gum' && (
+        <>
+          <mesh position={[0, MY, mz]} material={ICING}>
+            <torusGeometry args={[0.016, 0.008, 6, 14]} />
+          </mesh>
+          <GumBubble y={MY} z={mz} />
+        </>
+      )}
+      {look.mouth === 'tongue' && (
+        <>
+          <mesh position={[0, MY + 0.025, mz]} rotation={[0, 0, Math.PI]} material={ICING}>
+            <torusGeometry args={[0.045, 0.011, 6, 16, Math.PI]} />
+          </mesh>
+          <mesh position={[0.012, MY - 0.03, mz + 0.006]} scale={[0.9, 1.25, 0.45]} material={PINK}>
+            <sphereGeometry args={[0.02, 12, 10]} />
+          </mesh>
+        </>
+      )}
       {look.mouth === 'o' && (
         <mesh position={[0, MY, mz]} material={ICING}>
           <torusGeometry args={[0.02, 0.009, 6, 14]} />
@@ -166,6 +229,16 @@ function Face({ look }: { look: FaceLook }) {
             <sphereGeometry args={[0.03, 12, 8]} />
           </mesh>
         ))}
+      {look.cheek === 'sticker' && (
+        <>
+          <mesh position={[0.15, -0.025, onHead(0.15, -0.025) + 0.006]} rotation={[0, 0.5, Math.PI / 4]} scale={[1, 1, 0.3]} material={GOLD}>
+            <octahedronGeometry args={[0.028, 0]} />
+          </mesh>
+          <group position={[-0.15, -0.025, onHead(-0.15, -0.025) + 0.004]} rotation={[0, -0.5, 0]}>
+            <MiniHeart size={0.75} material={PINK} />
+          </group>
+        </>
+      )}
       {look.cheek === 'freckle' &&
         [-1, 1].flatMap((sx) =>
           [
@@ -457,6 +530,11 @@ export function Cookie({
             <mesh position={[0, -0.08, 0]} material={look.dough} scale={[1, 1, 0.75]} castShadow>
               <capsuleGeometry args={[0.085, 0.05, 6, 12]} />
             </mesh>
+            {look.outfit === 'overalls' && (
+              <mesh position={[0, -0.05, 0]} material={DENIM} scale={[1, 1, 0.78]}>
+                <capsuleGeometry args={[0.092, 0.04, 6, 12]} />
+              </mesh>
+            )}
             <mesh position={[0, -0.12, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.6]} material={ICING}>
               <torusGeometry args={[0.078, 0.012, 6, 16, Math.PI]} />
             </mesh>
@@ -466,13 +544,13 @@ export function Cookie({
         <mesh position={[0, BODY_Y, 0]} material={look.dough} scale={[1, 0.95, BODY_Z]} castShadow>
           <sphereGeometry args={[BODY_R, 22, 18]} />
         </mesh>
-        {look.deco === 'buttons' &&
+        {look.deco === 'buttons' && look.outfit === 'none' &&
           [0.07, -0.01, -0.09].map((dy, i) => (
             <mesh key={i} position={[0, BODY_Y + dy, onBody(0, dy)]} scale={[1, 1, 0.6]} material={look.buttons[i]}>
               <sphereGeometry args={[0.03, 10, 8]} />
             </mesh>
           ))}
-        {look.deco === 'heart' && (
+        {look.deco === 'heart' && look.outfit === 'none' && (
           <group position={[0, BODY_Y + 0.01, onBody(0, 0.01)]} scale={[1, 1, 0.45]}>
             {[-1, 1].map((sx) => (
               <mesh key={sx} position={[sx * 0.028, 0.018, 0]} material={HEART}>
@@ -484,7 +562,7 @@ export function Cookie({
             </mesh>
           </group>
         )}
-        {look.deco === 'star' && (
+        {look.deco === 'star' && look.outfit === 'none' && (
           <mesh position={[0, BODY_Y + 0.01, onBody(0, 0.01)]} rotation={[0, 0, Math.PI / 4]} scale={[1, 1, 0.35]} material={GOLD}>
             <octahedronGeometry args={[0.05, 0]} />
           </mesh>
@@ -492,13 +570,61 @@ export function Cookie({
         {/* 👕 옷 (Lv 로 열림): 몸통을 살짝 크게 감싼다 */}
         {look.outfit !== 'none' && (
           <group position={[0, BODY_Y, 0]}>
-            <mesh
-              material={look.outfit === 'santa' ? SANTA_RED : look.outfit === 'tux' ? TUX : look.scarf}
-              scale={look.outfit === 'padding' ? [1.14, 1.0, BODY_Z * 1.16] : [1.06, 0.97, BODY_Z * 1.07]}
-              castShadow
-            >
-              <sphereGeometry args={[BODY_R, 22, 18]} />
-            </mesh>
+            {look.outfit !== 'overalls' && (
+              <mesh
+                material={look.outfit === 'santa' ? SANTA_RED : look.outfit === 'tux' ? TUX : look.scarf}
+                scale={look.outfit === 'padding' ? [1.14, 1.0, BODY_Z * 1.16] : [1.06, 0.97, BODY_Z * 1.07]}
+                castShadow
+              >
+                <sphereGeometry args={[BODY_R, 22, 18]} />
+              </mesh>
+            )}
+            {look.outfit === 'overalls' && (
+              <>
+                {/* 👖 멜빵바지: 배 아래 청바지 + 가슴판 + 어깨끈 + 금 단추 */}
+                <mesh scale={[1.07, 0.97, BODY_Z * 1.08]} material={DENIM} castShadow>
+                  <sphereGeometry args={[BODY_R, 22, 12, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52]} />
+                </mesh>
+                <mesh position={[0, 0.045, onBody(0, 0.045) + 0.006]} rotation={[-0.25, 0, 0]} material={DENIM}>
+                  <boxGeometry args={[0.15, 0.12, 0.02]} />
+                </mesh>
+                {[-1, 1].map((sx) => (
+                  <group key={sx}>
+                    <mesh position={[sx * 0.06, 0.135, onBody(sx * 0.06, 0.135) - 0.005]} rotation={[-0.75, 0, 0]} material={DENIM}>
+                      <boxGeometry args={[0.028, 0.11, 0.014]} />
+                    </mesh>
+                    <mesh position={[sx * 0.058, 0.095, onBody(sx * 0.058, 0.095) + 0.012]} material={GOLD}>
+                      <sphereGeometry args={[0.013, 8, 6]} />
+                    </mesh>
+                  </group>
+                ))}
+                <mesh position={[0, 0.03, onBody(0, 0.03) + 0.02]} scale={[1, 1, 0.3]} material={paint('#2f4f86')}>
+                  <boxGeometry args={[0.07, 0.04, 0.02]} />
+                </mesh>
+              </>
+            )}
+            {look.outfit === 'varsity' && (
+              <>
+                {/* 🧥 야구 점퍼: 흰 시보리(허리·목) + 가슴 패치 + 흰 단추 */}
+                <mesh position={[0, -0.15, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, BODY_Z * 1.08, 1]} material={ICING}>
+                  <torusGeometry args={[BODY_R * 0.8, 0.03, 8, 24]} />
+                </mesh>
+                <mesh position={[0, 0.15, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, BODY_Z * 1.1, 1]} material={ICING}>
+                  <torusGeometry args={[BODY_R * 0.62, 0.022, 8, 22]} />
+                </mesh>
+                <mesh position={[-0.075, 0.05, onBody(-0.075, 0.05) + 0.012]} rotation={[0, -0.35, 0]} material={ICING}>
+                  <boxGeometry args={[0.055, 0.065, 0.012]} />
+                </mesh>
+                <mesh position={[-0.075, 0.05, onBody(-0.075, 0.05) + 0.02]} rotation={[0, -0.35, 0]} material={GOLD}>
+                  <boxGeometry args={[0.02, 0.045, 0.006]} />
+                </mesh>
+                {[0.07, 0.0, -0.07].map((y) => (
+                  <mesh key={y} position={[0.02, y, onBody(0.02, y) + 0.014]} material={ICING}>
+                    <sphereGeometry args={[0.011, 8, 6]} />
+                  </mesh>
+                ))}
+              </>
+            )}
             {look.outfit === 'knit' && (
               <>
                 {[-0.06, 0.06].map((y) => (
@@ -585,6 +711,40 @@ export function Cookie({
             ))}
           </group>
         )}
+        {/* 👜 퀼팅 체인백: 금 체인을 크로스로 메고 옆구리에 까만 퀼팅 가방 */}
+        {look.extra === 'chainbag' && (
+          <>
+            <group position={[0, BODY_Y + 0.02, 0]} rotation={[0, 0, -0.62]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1, BODY_Z * 1.12, 1]} material={GOLD}>
+                <torusGeometry args={[BODY_R * 1.07, 0.007, 5, 32]} />
+              </mesh>
+            </group>
+            <group position={[0.18, BODY_Y - 0.1, 0.07]} rotation={[0, 0.45, -0.08]} scale={1.15}>
+              <mesh material={QUILT} castShadow>
+                <boxGeometry args={[0.12, 0.085, 0.045]} />
+              </mesh>
+              {[-1, 1].map((d) => (
+                <mesh key={d} position={[0, 0, 0.0235]} rotation={[0, 0, d * 0.6]} material={QUILT_LINE}>
+                  <boxGeometry args={[0.13, 0.004, 0.002]} />
+                </mesh>
+              ))}
+              <mesh position={[0, 0.012, 0.026]} material={GOLD}>
+                <boxGeometry args={[0.026, 0.016, 0.006]} />
+              </mesh>
+            </group>
+          </>
+        )}
+        {/* ⛓️ 금 체인 목걸이: 굵은 체인 + 동그란 메달 */}
+        {look.extra === 'chain' && (
+          <group position={[0, NECK_Y - 0.05, 0.14]} rotation={[-0.3, 0, 0]}>
+            <mesh rotation={[0, 0, Math.PI]} material={GOLD}>
+              <torusGeometry args={[0.1, 0.015, 6, 18, Math.PI]} />
+            </mesh>
+            <mesh position={[0, -0.115, 0.012]} rotation={[Math.PI / 2, 0, 0]} material={GOLD}>
+              <cylinderGeometry args={[0.042, 0.042, 0.014, 16]} />
+            </mesh>
+          </group>
+        )}
         {look.extra === 'cape' && (
           <mesh position={[0, BODY_Y + 0.02, -BODY_R * BODY_Z - 0.015]} rotation={[0.12, 0, 0]} material={look.scarf} castShadow>
             <boxGeometry args={[0.34, 0.36, 0.02]} />
@@ -596,8 +756,8 @@ export function Cookie({
           [armR, 0.17],
         ].map(([ref, x]) => (
           <group key={x as number} ref={ref as RefObject<THREE.Group>} position={[x as number, 0.44, 0]}>
-            <mesh position={[0, -0.075, 0]} material={look.dough} scale={[1, 1, 0.75]} castShadow>
-              <capsuleGeometry args={[0.068, 0.05, 6, 12]} />
+            <mesh position={[0, -0.075, 0]} material={look.outfit === 'varsity' ? ICING : look.dough} scale={[1, 1, 0.75]} castShadow>
+              <capsuleGeometry args={[look.outfit === 'varsity' ? 0.072 : 0.068, 0.05, 6, 12]} />
             </mesh>
             {look.extra === 'mittens' ? (
               <mesh position={[0, -0.13, 0]} material={look.scarf} castShadow>
@@ -761,6 +921,17 @@ export function Cookie({
                 </mesh>
                 <mesh position={[0, 0.135, 0]} material={look.hatMat}>
                   <sphereGeometry args={[0.02, 8, 6]} />
+                </mesh>
+              </group>
+            )}
+            {/* 🪣 버킷햇: 둥근 통 + 아래로 처진 챙 */}
+            {look.hat === 'bucket' && (
+              <group position={[0, 0.03, 0]}>
+                <mesh position={[0, 0.085, 0]} material={look.hatMat} castShadow>
+                  <cylinderGeometry args={[0.13, 0.172, 0.12, 20]} />
+                </mesh>
+                <mesh position={[0, 0.0, 0]} material={look.hatMat} castShadow>
+                  <cylinderGeometry args={[0.172, 0.23, 0.06, 24]} />
                 </mesh>
               </group>
             )}

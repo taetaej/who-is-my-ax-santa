@@ -35,4 +35,15 @@ describe('🎁 오라·새 아이템', () => {
   it('열리는 것마다 이름이 있다', () => {
     for (let lv = 2; lv <= 30; lv++) for (const k of unlocksAt(lv)) expect(unlockName(k)).not.toBe(k.split(':')[1])
   })
+  it('🫧 Lv.9~13 새 꾸미기: 얼굴(눈·입·볼)도 레벨로 잠긴다', () => {
+    const want = { mouth: 'gum', eyes: 'heart', cheek: 'sticker', outfit: 'overalls', extra: 'chainbag', hat: 'bucket' }
+    const low = cleanLook(want, 1, 8)
+    expect(low.mouth).not.toBe('gum')
+    expect(low.eyes).not.toBe('heart')
+    expect(low.cheek).not.toBe('sticker')
+    expect(low.outfit).toBe('none')
+    expect(low.extra).toBe('none')
+    expect(cleanLook(want, 1, 13)).toMatchObject(want)
+    for (let i = 0; i < 40; i++) expect(['gum', 'tongue']).not.toContain(randomLook(Math.random, 8).mouth)
+  })
 })

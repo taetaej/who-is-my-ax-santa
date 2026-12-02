@@ -26,12 +26,13 @@ export const HATS = {
   bolt: '⚡ 번개 귀 머리띠', // Lv.3
   cap: '🧢 거꾸로 볼캡', // Lv.5
   astro: '🧑‍🚀 우주 헬멧', // Lv.7
+  bucket: '🪣 버킷햇', // Lv.12
   halo: '😇 천사 고리', // Lv.18
   none: '🙂 없음',
 } as const
 
 /** 색을 고를 수 있는 머리 */
-export const COLORED_HATS: readonly (keyof typeof HATS)[] = ['beanie', 'elf', 'earmuffs', 'headphones', 'cap']
+export const COLORED_HATS: readonly (keyof typeof HATS)[] = ['beanie', 'elf', 'earmuffs', 'headphones', 'cap', 'bucket']
 
 export const EYES = {
   dot: '• • 동글',
@@ -39,6 +40,7 @@ export const EYES = {
   happy: '^ ^ 웃음',
   wink: '😉 윙크',
   sleepy: '😌 졸림',
+  heart: '😍 하트 눈', // Lv.11
 } as const
 
 export const MOUTHS = {
@@ -46,11 +48,14 @@ export const MOUTHS = {
   open: '😃 활짝',
   cat: 'ω 냥',
   o: '😮 오!',
+  gum: '🫧 풍선껌', // Lv.9
+  tongue: '😛 메롱', // Lv.13
 } as const
 
 export const CHEEKS = {
   pink: '🌸 발그레',
   freckle: '🟤 주근깨',
+  sticker: '⭐ 별 스티커', // Lv.10
   none: '없음',
 } as const
 
@@ -74,6 +79,8 @@ export const EXTRAS = {
   wings: '🪽 천사 날개', // Lv.5
   goggles: '🥽 스키 고글', // Lv.12
   jetpack: '🚀 WithSet 제트팩', // Lv.9
+  chainbag: '👜 퀼팅 체인백', // Lv.10
+  chain: '⛓️ 금 체인 목걸이', // Lv.13
 } as const
 
 /** 👕 옷 (목도리 색을 따라가는 것도 있다) */
@@ -84,6 +91,8 @@ export const OUTFITS = {
   santa: '🎅 산타 옷', // Lv.6
   hoodie: '🧥 오버핏 후드티', // Lv.8
   tux: '🤵 연말 파티 정장', // Lv.8
+  overalls: '👖 멜빵바지', // Lv.9
+  varsity: '🧥 야구 점퍼', // Lv.11
 } as const
 
 /** ✨ 오라: 쿠키 둘레를 도는 반짝이 (요즘 게임 이펙트처럼) */
@@ -120,9 +129,18 @@ export const UNLOCKS: Record<string, number> = {
   'outfit:hoodie': 8,
   'extra:jetpack': 9,
   'dough:blueberry': 9,
+  'mouth:gum': 9,
+  'outfit:overalls': 9,
   'dough:gold': 10,
   'aura:star': 10,
+  'extra:chainbag': 10,
+  'cheek:sticker': 10,
+  'eyes:heart': 11,
+  'outfit:varsity': 11,
   'extra:goggles': 12,
+  'hat:bucket': 12,
+  'mouth:tongue': 13,
+  'extra:chain': 13,
   'aura:flame': 14,
   'dough:cosmic': 16,
   'hat:halo': 18,
@@ -131,7 +149,7 @@ export const UNLOCKS: Record<string, number> = {
   'dough:diamond': 25,
   'aura:legend': 30,
 }
-export type LockKind = 'hat' | 'extra' | 'outfit' | 'dough' | 'aura'
+export type LockKind = 'hat' | 'extra' | 'outfit' | 'dough' | 'aura' | 'eyes' | 'mouth' | 'cheek'
 /** 이 꾸미기가 열리는 레벨 (처음부터 열려 있으면 1) */
 export const unlockLevel = (kind: LockKind, key: string) => UNLOCKS[`${kind}:${key}`] ?? 1
 /** 레벨 오르면 새로 열리는 것들 (레벨업 축하용) */
@@ -139,7 +157,7 @@ export const unlocksAt = (lv: number) => Object.entries(UNLOCKS).filter(([, l]) 
 /** 열리는 것 하나의 이름 */
 export function unlockName(k: string): string {
   const [kind, key] = k.split(':')
-  const table: Record<string, Record<string, string>> = { hat: HATS, extra: EXTRAS, outfit: OUTFITS, aura: AURAS }
+  const table: Record<string, Record<string, string>> = { hat: HATS, extra: EXTRAS, outfit: OUTFITS, aura: AURAS, eyes: EYES, mouth: MOUTHS, cheek: CHEEKS }
   if (kind === 'dough') return `🍪 ${DOUGHS[key as keyof typeof DOUGHS]?.label ?? key}`
   return table[kind]?.[key] ?? key
 }
@@ -198,9 +216,9 @@ export function cleanLook(input: unknown, seed = 0, level = Infinity): Look {
     hatColor: pick(o.hatColor, COLORS, d.hatColor),
     scarf: pick(o.scarf, COLORS, d.scarf),
     extra: ok('extra', pick(o.extra, keys(EXTRAS), d.extra), 'none'),
-    eyes: pick(o.eyes, keys(EYES), d.eyes),
-    mouth: pick(o.mouth, keys(MOUTHS), d.mouth),
-    cheek: pick(o.cheek, keys(CHEEKS), d.cheek),
+    eyes: ok('eyes', pick(o.eyes, keys(EYES), d.eyes), d.eyes),
+    mouth: ok('mouth', pick(o.mouth, keys(MOUTHS), d.mouth), d.mouth),
+    cheek: ok('cheek', pick(o.cheek, keys(CHEEKS), d.cheek), d.cheek),
     deco: pick(o.deco, keys(DECOS), d.deco),
     outfit: ok('outfit', pick(o.outfit, keys(OUTFITS), 'none'), 'none'),
     aura: ok('aura', pick(o.aura, keys(AURAS), 'none'), 'none'),
@@ -216,9 +234,9 @@ export function randomLook(rand: () => number = Math.random, level = 1): Look {
     hatColor: one(COLORS),
     scarf: one(COLORS),
     extra: one(keys(EXTRAS).filter((k) => unlockLevel('extra', k) <= level)),
-    eyes: one(keys(EYES)),
-    mouth: one(keys(MOUTHS)),
-    cheek: one(keys(CHEEKS)),
+    eyes: one(keys(EYES).filter((k) => unlockLevel('eyes', k) <= level)),
+    mouth: one(keys(MOUTHS).filter((k) => unlockLevel('mouth', k) <= level)),
+    cheek: one(keys(CHEEKS).filter((k) => unlockLevel('cheek', k) <= level)),
     deco: one(keys(DECOS)),
     outfit: one(keys(OUTFITS).filter((k) => unlockLevel('outfit', k) <= level)),
     aura: one(keys(AURAS).filter((k) => unlockLevel('aura', k) <= level)),

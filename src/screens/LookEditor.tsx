@@ -83,7 +83,7 @@ export function LookEditor({ seed, name, current, first, onDone }: { seed: numbe
   const random = () => setLook(randomLook(Math.random, level))
   // 👀 잠긴 것도 눌러서 입어볼 수는 있다. 저장할 때는 잠긴 것만 기본값으로 돌려 놓는다 (서버도 똑같이 거른다)
   const kept = cleanLook(look, seed, level)
-  const trying = (['dough', 'outfit', 'hat', 'extra', 'aura'] as const).filter((k) => kept[k] !== look[k])
+  const trying = (['dough', 'outfit', 'hat', 'extra', 'aura', 'eyes', 'mouth', 'cheek'] as const).filter((k) => kept[k] !== look[k])
 
   const save = async () => {
     setBusy(true)
@@ -151,9 +151,9 @@ export function LookEditor({ seed, name, current, first, onDone }: { seed: numbe
 
           {tab === 'face' && (
             <>
-              <Pick title="눈" options={EYES} value={look.eyes} onPick={(eyes) => set({ eyes })} />
-              <Pick title="입" options={MOUTHS} value={look.mouth} onPick={(mouth) => set({ mouth })} />
-              <Pick title="볼" options={CHEEKS} value={look.cheek} onPick={(cheek) => set({ cheek })} />
+              <Pick title="눈" options={EYES} value={look.eyes} onPick={(eyes) => set({ eyes })} lock="eyes" level={level} />
+              <Pick title="입" options={MOUTHS} value={look.mouth} onPick={(mouth) => set({ mouth })} lock="mouth" level={level} />
+              <Pick title="볼" options={CHEEKS} value={look.cheek} onPick={(cheek) => set({ cheek })} lock="cheek" level={level} />
             </>
           )}
 
