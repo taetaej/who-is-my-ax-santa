@@ -54,11 +54,11 @@ describe('💬 반응', () => {
 })
 
 import { RECORD_MAX } from '../gameRules'
-import { POWER_MAX, SLED_FAR, bump, newRide, sledDistance, stepDown } from './sledRide'
+import { POWER_MAX, SLED_FAR, bump, newRide, sledDistance, spaceTap, stepDown } from './sledRide'
 import { SLED_JUMPS, SLED_OBSTACLES, SPACE_AT, sledLocal } from './world'
 
 /** 꼭대기에서 출발해 끝날 때까지. slalom = 눈사람·선물상자가 앞에 있을 때만 살짝 비켜 가기 (사람처럼). push = 비탈에서 뒤에서 박힌 힘 */
-function slide(power: number, slalom: boolean, lane = 1.9, push = 0) {
+function slide(power: number, slalom: boolean, lane = 1.9, push = 0, tapsPerSec = 0) {
   const r = newRide(-0.5, 0, lane, lane)
   r.w = lane
   r.phase = 'down'
@@ -72,6 +72,7 @@ function slide(power: number, slalom: boolean, lane = 1.9, push = 0) {
       if (next && Math.abs(next.w - r.w) < 0.75) side = r.w >= next.w ? 1 : -1
     }
     if (push && Math.abs(r.s - 10) < 0.05) r.v += push
+    if (tapsPerSec && i % Math.round(60 / tapsPerSec) === 0) spaceTap(r)
     res = stepDown(r, 1 / 60, side)
     maxAir = Math.max(maxAir, r.air)
   }
@@ -110,6 +111,14 @@ describe('🛷 썰매 기록', () => {
     expect(fly.res).toBe('space')
     expect(fly.dist).toBeGreaterThan(SPACE_AT + 3)
     expect(fly.dist).toBeLessThanOrEqual(SLED_FAR)
+  })
+  it('🚀 우주에서 Space 연타하면 위로 솟고 더 오래 날아 더 멀리 가지만, 연료가 있어 90m 를 넘지 않는다', () => {
+    const coast = slide(POWER_MAX, true, 1.9, 1.6)
+    const mash = slide(POWER_MAX, true, 1.9, 1.6, 8)
+    expect(mash.res).toBe('space')
+    expect(mash.maxAir).toBeGreaterThan(coast.maxAir + 3)
+    expect(mash.dist).toBeGreaterThan(coast.dist + 8)
+    expect(slide(POWER_MAX, true, 1.9, 6, 12).dist).toBeLessThanOrEqual(SLED_FAR)
   })
   it('썰매끼리 부딪히면 옆으로 튕기고, 뒤에서 박은 쪽은 느려진다', () => {
     const r = newRide(3, 0)

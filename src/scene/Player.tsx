@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { Look } from '../look'
 import { Cookie, newCookieState, popOn, type CookieState } from './Cookie'
-import { CLIMB_SPEED, POWER_MAX, POWER_TAP, READY_SECS, alongPath, bump, fairLayout, newRide, pickLane, shiftLane, sledDistance, stepDown, type Ride } from './sledRide'
+import { CLIMB_SPEED, POWER_MAX, POWER_TAP, READY_SECS, alongPath, bump, fairLayout, newRide, pickLane, shiftLane, sledDistance, spaceTap, stepDown, type Ride } from './sledRide'
 import { game, recordStore } from './game'
 import { BIG_SHOTS, BUFF_SECS, HEAL_HP, PADS, PICK_R, POWER_INFO, buff, buffOn, markPicked, nowSec, padState } from './powerups'
 import { inArena } from './world'
@@ -102,7 +102,7 @@ function viewFor(s: CookieState, talking: boolean, overview: boolean, orbit: num
     if (sledLocal(s.x, s.z).s < 1.2 && s.y > SLED.h - 0.5)
       return { cam: [s.x - d.x * 4, s.y + 1.7, s.z - d.z * 4], look: [s.x + d.x * 11, 1.5, s.z + d.z * 11] }
     // 🌌 우주로 날아가면 조금 더 멀리·위에서 (섬과 우주가 같이 보이게)
-    const far = s.y < -0.5 ? 1.6 : 1
+    const far = s.y < -0.5 || sledLocal(s.x, s.z).s > SPACE_AT ? 1.6 : 1
     return { cam: [s.x - d.x * 4.2 * far, Math.max(s.y, -1) + 2.4 * far, s.z - d.z * 4.2 * far + 0.6], look: [s.x + d.x * 2.5, s.y * 0.5 + 0.2, s.z + d.z * 2.5] }
   }
   // 🪜 계단·다리를 오르는 중: 계단 아래쪽(비탈 아래)에서, 산 쪽으로 살짝 비켜 위로 올려다본다.
@@ -343,6 +343,15 @@ export function Player({
           r.taps += 1
           const n = Math.round((r.power / POWER_MAX) * 5)
           say(`💪 ${'●'.repeat(n)}${'○'.repeat(5 - n)}`, 1)
+          return
+        }
+        // 🚀 우주에서 Space 연타 = 부스터 (연료가 다 할 때까지 오래 난다)
+        if (r?.phase === 'down') {
+          const fuel = spaceTap(r)
+          if (fuel > 0) {
+            const n = Math.ceil(fuel * 5)
+            say(`🔥 부스터 ${'■'.repeat(n)}${'□'.repeat(5 - n)}`, 0.8)
+          } else if (r.spaceT > 0) say('연료 바닥… 🌌', 1)
           return
         }
         if (r) return
@@ -708,7 +717,7 @@ export function Player({
           r.wow = true
           say(['와아아아~ 🎢', '꺄아아악 ❄️', '슝~~~ 🛷'][Math.floor(Math.random() * 3)], 1.6)
         }
-        if (r.s > SPACE_AT && s.say?.startsWith('우') !== true) say('우주로오오~~ 🌌🚀', 2)
+        if (r.s > SPACE_AT && r.spaceT === 0) say('우주로오오~~ 🌌🚀 Space 연타!!', 2)
         else if (r.air > 0.3 && s.say?.startsWith('슈') !== true) say('슈우웅~ 🚀', 0.8)
         if (r.pillowed) {
           popOn(s, '💥')
@@ -744,7 +753,7 @@ export function Player({
         }
       }
       game.sledCharge = r.phase === 'ready' ? { power: r.power / POWER_MAX, left: Math.max(0, READY_SECS - (t - r.at)), taps: r.taps } : null
-      setPrompt(r.phase === 'down' ? '←→ 눈사람·선물상자 피하기! 썰매끼리 쿵 💥' : r.phase === 'up' ? '🪜 계단 올라가는 중…' : r.phase === 'ready' ? '←→ 출발 줄 옮기기' : null)
+      setPrompt(r.phase === 'down' && r.s > SPACE_AT ? '🚀 Space 연타로 부스터! 오래 날수록 기록이 늘어요' : r.phase === 'down' ? '←→ 눈사람·선물상자 피하기! 썰매끼리 쿵 💥' : r.phase === 'up' ? '🪜 계단 올라가는 중…' : r.phase === 'ready' ? '←→ 출발 줄 옮기기' : null)
     }
 
     // ⚔️ 체력·눈덩이·기절 (매 프레임)

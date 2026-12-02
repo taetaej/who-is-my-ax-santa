@@ -15,8 +15,12 @@ export const POWER_MAX = 4
 export const SLED_FAR = 90 // 기록 최댓값 (우주로 날아가도 여기까지만 센다)
 const FLAT = 1.9 // 평지 마찰
 const SPACE_G = 2.6 // 🌌 우주는 중력이 약하다
-const SPACE_KICK = 0.55 // 우주 점프대 끝에서 위로 튀는 비율
+const SPACE_KICK = 0.9 // 우주 점프대 끝에서 위로 튀는 비율 (12/2: 0.55 → 0.9, 바닥으로 떨어지는 것 같지 않게 위로 솟는다)
 const SPACE_FALL = -9 // 이만큼 떨어지면 우주 저편으로 (끝)
+export const SPACE_TAP = 0.6 // 🚀 우주에서 Space 한 번 = 위로 부스터 (연료가 줄수록 약해진다)
+export const SPACE_FUEL = 8 // 부스터 연료 (초). 우주에 들어가고 이만큼 지나면 더는 안 뜬다
+const SPACE_VY_MAX = 3.2 // 부스터로 오르는 최고 속도
+const SPACE_TOP = 9 // 부스터로 오를 수 있는 높이 (화면 밖으로 사라지지 않게)
 export const BUMP_R = 0.95 // 썰매끼리 이 거리면 쿵
 export const STEER = 3.0 // ←→ 로 옆으로 가는 빠르기 (m/초)
 const PILLOW_R = 0.8 // 범퍼 눈더미에 이 거리면 통!
@@ -44,6 +48,7 @@ export type Ride = {
   pillowAt: number // 마지막으로 범퍼 눈더미에 튕긴 자리 (s). 같은 더미에 두 번 튕기지 않게
   pillowed: boolean // 이번 프레임에 범퍼에 튕겼다
   obs: readonly SledObstacle[] // 🎲 이번에 탈 장애물 배치 (출발할 때 정한다)
+  spaceT: number // 🌌 우주에서 보낸 시간 (부스터 연료)
 }
 
 export const newRide = (s: number, t: number, w = 0, lane = 0, obs: readonly SledObstacle[] = SLED_OBSTACLES): Ride => ({
@@ -65,6 +70,7 @@ export const newRide = (s: number, t: number, w = 0, lane = 0, obs: readonly Sle
   pillowAt: -10,
   pillowed: false,
   obs,
+  spaceT: 0,
 })
 
 /** 지금 자리 → 계단 아래 → 계단 꼭대기 → 나무 다리 건너 출발선의 내 줄 */
@@ -126,7 +132,8 @@ export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'cr
     r.vy -= (space ? SPACE_G : GRAVITY) * dt
     r.air += r.vy * dt
     if (space) {
-      // 🌌 우주: 땅이 없다. 충분히 떨어지면 끝
+      // 🌌 우주: 땅이 없다. 충분히 떨어지면 끝 (Space 연타로 부스터를 쓰면 오래 난다 → spaceTap)
+      r.spaceT += dt
       if (r.air < SPACE_FALL) return 'space'
     } else if (r.air <= 0) {
       r.air = 0
@@ -151,7 +158,7 @@ export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'cr
   // 🚀 우주 점프대 끝: 섬을 떠나 우주로
   if (r.air === 0 && r.vy === 0 && before < SPACE_AT && r.s >= SPACE_AT) {
     r.air = SLED.spaceH
-    r.vy = Math.max(1.5, r.v * SPACE_KICK)
+    r.vy = Math.max(2.4, r.v * SPACE_KICK)
     r.v = Math.max(r.v, 1)
   }
   const lim = sideLimit(r.s)
@@ -177,6 +184,15 @@ export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'cr
   }
   if ((flat && r.air === 0 && r.v < 0.25) || r.s >= SLED_FAR) return 'stop'
   return 'go'
+}
+
+/** 🚀 우주에서 Space 한 번: 위로 부스터. 남은 연료(0..1)를 돌려준다 (우주가 아니거나 다 쓰면 0) */
+export function spaceTap(r: Ride): number {
+  if (r.phase !== 'down' || r.s <= SPACE_AT) return 0
+  const fuel = Math.max(0, 1 - r.spaceT / SPACE_FUEL)
+  if (fuel <= 0) return 0
+  r.vy = r.air > SPACE_TOP ? Math.min(r.vy, 0.3) : Math.min(SPACE_VY_MAX, Math.max(r.vy, -1) + SPACE_TAP * fuel)
+  return fuel
 }
 
 /** 다른 썰매와 부딪혔으면 튕겨 나간다. 뒤에서 박으면 앞사람은 빨라지고 박은 사람은 느려진다 (각자 자기 화면에서 계산) */
