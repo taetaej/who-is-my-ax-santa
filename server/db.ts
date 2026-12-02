@@ -65,6 +65,11 @@ async function migrate(q: Query) {
     keywords text[] not null default '{}',
     started_at timestamptz not null default now()
   )`)
+  // 📖 엘프 일지 (정리 방식 v2~): 헤드라인 · 숫자로 본 그날 · 그날의 한 줄. v 가 낮은 날은 다음에 열 때 새로 쓴다 (실패하면 예전 정리를 그대로 둔다)
+  await q(`alter table tree_digests add column if not exists title text`)
+  await q(`alter table tree_digests add column if not exists picks jsonb not null default '[]'`)
+  await q(`alter table tree_digests add column if not exists v int not null default 1`)
+  await q(`alter table tree_digests add column if not exists glance text`)
   await q(`create table if not exists hearts (
     message_id int not null references messages(id) on delete cascade,
     player_id int not null references players(id),

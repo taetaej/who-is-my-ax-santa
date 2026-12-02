@@ -76,6 +76,8 @@ export type Letter = {
 export type LetterState = { target: string | null; body: Letter; submittedAt: string | null; updatedAt: string | null; locked?: boolean }
 export type TreeMessage = { id: number; name: string; body: string; hearts: number; liked: boolean; mine: boolean }
 export type TreeDay = { today: string; day: string; question: string; days: string[]; messages: TreeMessage[] }
+export type DayDigest = { title: string; glance: string; summary: string; keywords: string[]; picks: { name: string; line: string }[] }
+export type TreeJournal = { today: string; todayQuestion: string; todayCount: number; days: { day: string; question: string; count: number; digest: DayDigest | null; stale: boolean }[] }
 export type TreeSummary = { today: string; question: string; total: number; todayCount: number }
 export type GuessState = { people: { id: number; name: string }[]; body: Guess; updatedAt: string | null; locked?: boolean }
 export type RevealCard = {
@@ -147,7 +149,8 @@ export const api = {
   savePhoto: (image: string) => call<{ ok: true }>('PUT', '/me/photo', { image }),
   checkMission: (id: MissionId, done: boolean) => call<{ ok: true }>('PUT', `/me/missions/${id}`, { done }),
   treeSummary: () => call<TreeSummary>('GET', '/tree/summary'),
-  treeDigest: (day: string) => call<{ digest: { summary: string; keywords: string[] } | null; pending: boolean }>('GET', `/tree/digest?day=${day}`),
+  treeDigest: (day: string) => call<{ digest: DayDigest | null; pending: boolean }>('GET', `/tree/digest?day=${day}`),
+  treeJournal: () => call<TreeJournal>('GET', '/tree/journal'),
   tree: (day?: string) => call<TreeDay>('GET', `/tree${day ? `?day=${day}` : ''}`),
   postTree: (body: string) => call('PUT', '/tree/today', { body }),
   heart: (id: number) => call<{ liked: boolean }>('POST', `/tree/${id}/heart`),

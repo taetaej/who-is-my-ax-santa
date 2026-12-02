@@ -4,7 +4,7 @@ import { COOKIE, MAX_FAILS, PIN_RE, hashPin, issue, lockMinutes, read, verifyPin
 import { PHASES, db, getPhase, type Phase } from './db.js'
 import { awardFor, cleanGift, isEmptyGift, type Gift } from '../src/awards.js'
 import { isEmptyProfile, readProfile } from '../src/profile.js'
-import { cheer, digestDay, followUp, writeAward, aiOn } from './ai.js'
+import { DIGEST_V, cheer, digestDay, followUp, writeAward, aiOn, type DayDigest } from './ai.js'
 import { INTERVIEW_MAX, cleanChat, nickname, questions, type QA } from '../src/interview.js'
 import { cleanLook, defaultLook } from '../src/look.js'
 import { FIRST_DAY, QUESTIONS, cleanQuestions, isDay, kstDay, questionDay, questionFor, treeDay } from '../src/questions.js'
@@ -501,36 +501,39 @@ app.put('/tree/today', async (c) => {
   return c.json({ ok: true })
 })
 
-// 🤖 지난 날의 트리를 엘프(Claude)가 두세 줄로 정리. 처음 여는 사람이 쓰고 저장해 두면 다음부터는 그대로 준다.
+// 🤖 지난 날의 트리를 엘프(Claude)가 일지 한 장(헤드라인 · 요약 · 그날의 한 줄)으로 정리. 처음 여는 사람이 쓰고 저장해 두면 다음부터는 그대로 준다.
 // 오늘(아직 쓰는 중인 날)은 정리하지 않는다. 키가 없거나 답이 없는 날은 digest: null
-type Digest = { summary: string; keywords: string[] }
-async function treeDigest(day: string): Promise<{ digest: Digest | null; pending: boolean }> {
+// 예전 방식(v1)으로 쓴 날은 한 번 새로 쓴다. 새로 쓰는 동안·실패하면 예전 정리를 그대로 보여 준다.
+type DigestRow = { summary: string | null; keywords: string[]; title: string | null; glance: string | null; picks: DayDigest['picks'] | null; v: number }
+const rowDigest = (r: DigestRow): DayDigest => ({ title: r.title ?? '', glance: r.glance ?? '', summary: r.summary ?? '', keywords: r.keywords ?? [], picks: Array.isArray(r.picks) ? r.picks : [] })
+async function treeDigest(day: string): Promise<{ digest: DayDigest | null; pending: boolean }> {
   const q = await db()
-  const [row] = await q<{ summary: string | null; keywords: string[] }>(`select summary, keywords from tree_digests where day = $1`, [day])
-  if (row?.summary) return { digest: { summary: row.summary, keywords: row.keywords }, pending: false }
-  if (!aiOn() || day >= treeDay()) return { digest: null, pending: false }
+  const [row] = await q<DigestRow>(`select summary, keywords, title, glance, picks, v from tree_digests where day = $1`, [day])
+  const old = row?.summary ? rowDigest(row) : null
+  if (old && row.v >= DIGEST_V) return { digest: old, pending: false }
+  if (!aiOn() || day >= treeDay()) return { digest: old, pending: false }
   const msgs = await q<{ name: string; body: string; hearts: number }>(
     `select p.name, m.body, (select count(*)::int from hearts h where h.message_id = m.id) as hearts
      from messages m join players p on p.id = m.player_id where m.day = $1 order by m.created_at`,
     [day],
   )
-  if (!msgs.length) return { digest: null, pending: false }
-  // 쓰는 사람 하나만: 줄이 없거나, 쓰다 멈춘 지 2분이 넘었을 때만 가져간다
+  if (!msgs.length) return { digest: old, pending: false }
+  // 쓰는 사람 하나만: 줄이 없거나, (비었거나 예전 방식이고) 쓰다 멈춘 지 2분이 넘었을 때만 가져간다
   const claimed = await q(
     `insert into tree_digests (day) values ($1)
      on conflict (day) do update set started_at = now()
-       where tree_digests.summary is null and tree_digests.started_at < now() - interval '2 minutes'
+       where (tree_digests.summary is null or tree_digests.v < $2) and tree_digests.started_at < now() - interval '2 minutes'
      returning day`,
-    [day],
+    [day, DIGEST_V],
   )
-  if (!claimed.length) return { digest: null, pending: true }
+  if (!claimed.length) return { digest: old, pending: !old }
   const qs = await getQuestions()
   const d = await digestDay(questionFor(day, qs.list, qs.start), msgs.map((m) => ({ ...m, hearts: Number(m.hearts) })))
   if (!d) {
     await q(`delete from tree_digests where day = $1 and summary is null`, [day])
-    return { digest: null, pending: false }
+    return { digest: old, pending: false }
   }
-  await q(`update tree_digests set summary = $2, keywords = $3 where day = $1`, [day, d.summary, d.keywords])
+  await q(`update tree_digests set summary = $2, keywords = $3, title = $4, picks = $5::jsonb, v = $6, glance = $7 where day = $1`, [day, d.summary, d.keywords, d.title, JSON.stringify(d.picks), DIGEST_V, d.glance])
   return { digest: d, pending: false }
 }
 
@@ -538,6 +541,26 @@ app.get('/tree/digest', async (c) => {
   const day = c.req.query('day')
   if (!isDay(day)) return bad(c, '날짜가 이상해요')
   return c.json(await treeDigest(day))
+})
+
+// 📖 엘프 일지: 답이 걸린 지난 날을 최신순으로 (정리된 것은 같이, 아직이면 stale: true → 화면이 /tree/digest 로 채운다)
+app.get('/tree/journal', async (c) => {
+  const q = await db()
+  const today = treeDay()
+  const days = await q<{ day: string; n: number }>(`select day, count(*)::int as n from messages where day <= $1 group by day order by day desc`, [today])
+  const rows = await q<DigestRow & { day: string }>(`select day, summary, keywords, title, glance, picks, v from tree_digests where summary is not null`)
+  const qs = await getQuestions()
+  return c.json({
+    today,
+    todayQuestion: questionFor(today, qs.list, qs.start),
+    todayCount: days.find((d) => d.day === today)?.n ?? 0,
+    days: days
+      .filter((d) => d.day < today)
+      .map((d) => {
+        const r = rows.find((x) => x.day === d.day)
+        return { day: d.day, question: questionFor(d.day, qs.list, qs.start), count: d.n, digest: r ? rowDigest(r) : null, stale: !r || (r.v < DIGEST_V && aiOn()) }
+      }),
+  })
 })
 
 app.post('/tree/:id/heart', async (c) => {
