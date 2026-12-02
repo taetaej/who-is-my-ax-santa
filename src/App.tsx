@@ -24,6 +24,8 @@ import { PhotoMode } from './screens/PhotoMode'
 import { Calendar, dayLabel, headline } from './screens/Calendar'
 import { Orn } from './screens/Ornament'
 import { Ranking } from './screens/Ranking'
+import { PhoneHome } from './screens/PhoneHome'
+import { isPhone } from './phone'
 import {
   CalendarCheck,
   Camera,
@@ -208,6 +210,20 @@ export function App() {
   const elf = me && !guest ? elfChatter(me) : null
   const giftWaiting = me && !guest && me.phase === 'ACTIVE' && !me.manitoOpened
   const head = me && !guest ? { ...headline(me), date: dayLabel(me.today) } : null
+
+  // 📱 휴대폰: 마을 없이 메시지 트리만
+  if (isPhone)
+    return (
+      <PhoneHome
+        me={me}
+        onLogin={refresh}
+        onLogout={logout}
+        onTreeChange={() => {
+          void loadTree()
+          void refresh()
+        }}
+      />
+    )
 
   return (
     <>

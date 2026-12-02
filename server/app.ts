@@ -473,9 +473,15 @@ app.get('/tree', async (c) => {
   const days = (await q<{ day: string }>(`select distinct day from messages where day <= $1 order by day desc`, [today])).map((r) => r.day)
   if (!days.includes(today)) days.unshift(today)
   const qs = await getQuestions()
+  // 🧝 오늘 아직 안 건 사람 (오늘 트리에서만). 이름은 원래 다 같이 보는 트리라 공개해도 된다
+  const waiting =
+    day === today
+      ? (await q<{ name: string }>(`select p.name from players p where not exists (select 1 from messages m where m.player_id = p.id and m.day = $1) order by p.name`, [today])).map((r) => r.name)
+      : []
   return c.json({
     today,
     day,
+    waiting,
     question: questionFor(day, qs.list, qs.start),
     days,
     messages: messages.map((m) => ({ id: m.id, name: m.name, body: m.body, hearts: m.hearts, liked: m.liked, mine: m.player_id === me.id })),

@@ -149,6 +149,8 @@ function Tree({ startDay, onChange, pages, openJournal }: { startDay?: string; o
 
       {!isToday && data.messages.length > 0 && <Digest key={data.day} day={data.day} />}
 
+      {isToday && data.waiting && <Waiting names={data.waiting} day={data.day} />}
+
       {data.messages.length === 0 ? (
         <p className="tree-empty">{isToday ? '아직 아무도 안 걸었어요. 첫 오너먼트를 걸어 보세요! ✨' : '이날은 걸린 답이 없어요'}</p>
       ) : (
@@ -168,6 +170,31 @@ function Tree({ startDay, onChange, pages, openJournal }: { startDay?: string; o
       )}
       {error && <p className="error">{error}</p>}
     </>
+  )
+}
+
+// 🧝 아직 안 건 사람: 이름을 불러 주되 다정하게 (날마다 멘트가 바뀐다)
+const NUDGES = [
+  '엘프가 오너먼트를 들고 기다리고 있어요… 한 줄이면 충분해요! 🧝',
+  '트리 가지가 아직 비어 있어요. 딱 한 줄만 걸어 주세요 🙏',
+  '기다리는 중… 아직도 기다리는 중… 🥺 (계속 기다릴 거예요)',
+  '바쁘시면 이모지 하나라도 괜찮아요. 엘프는 다 좋아해요 ✨',
+  '오늘 트리가 완성되려면 이분들의 한 줄이 꼭 필요해요! 🎄',
+  '루돌프가 코를 반짝이며 쳐다보고 있어요… 🦌',
+]
+function Waiting({ names, day }: { names: string[]; day: string }) {
+  if (names.length === 0) return <p className="tree-waiting all">🎉 오늘은 모두 트리에 걸었어요! 엘프가 신나서 춤추는 중이에요</p>
+  const nudge = NUDGES[Number(day.replace(/\D/g, '')) % NUDGES.length]
+  return (
+    <aside className="tree-waiting">
+      <b>🔔 아직 기다리는 중 · {names.length}명</b>
+      <p>{nudge}</p>
+      <div className="tree-waiting-names">
+        {names.map((n) => (
+          <span key={n}>{n}님</span>
+        ))}
+      </div>
+    </aside>
   )
 }
 
