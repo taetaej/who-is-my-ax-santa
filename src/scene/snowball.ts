@@ -21,6 +21,9 @@ const LIFT = 3.2
 export const GRAVITY = 9.8
 const BODY_R = 0.42 // 쿠키 몸통 반지름 (맞았다고 보는 거리)
 const BODY_H = 1.35
+/** 🙇 웅크렸을 때 키: 높게 날아오는 눈덩이는 머리 위로 지나간다 */
+export const CROUCH_H = 0.75
+export const bodyH = (s: CookieState) => (s.crouch ? CROUCH_H : BODY_H)
 export const TARGET_R = 0.5
 const TARGET_H = 1.6
 
@@ -152,7 +155,7 @@ export function stepSnow(dt: number) {
     }
     // 나 (남이 던진 것만)
     const me = snow.me
-    if (me && !b.mine && b.owner !== me.id && hits(b, me.s.x, me.s.z, BODY_R, BODY_H + me.s.y)) {
+    if (me && !b.mine && b.owner !== me.id && hits(b, me.s.x, me.s.z, BODY_R, bodyH(me.s) + me.s.y)) {
       b.done = true
       splat(b.x, b.y, b.z)
       const dmg = damageOf(b.power, b.big)
@@ -169,7 +172,7 @@ export function stepSnow(dt: number) {
     let peerHit = false
     for (const p of snow.peers.values()) {
       if (p.id === b.owner) continue
-      if (hits(b, p.s.x, p.s.z, BODY_R, BODY_H)) {
+      if (hits(b, p.s.x, p.s.z, BODY_R, bodyH(p.s))) {
         peerHit = true
         break
       }

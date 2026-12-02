@@ -354,7 +354,7 @@ export function App() {
                   <kbd>←↑↓→</kbd> 이동 · <kbd>Shift</kbd> 달리기 · <kbd>Space</kbd> 인사 · <kbd>E</kbd> 말 걸기·타기
                 </span>
                 <span>
-                  <kbd>F</kbd> 꾹 눌러 눈덩이 · <kbd>1~8</kbd> 반응 · <kbd>M</kbd> 전경
+                  <kbd>F</kbd> 꾹 눌러 눈덩이 · <kbd>X</kbd> 웅크리기 · <kbd>1~8</kbd> 반응 · <kbd>M</kbd> 전경
                 </span>
                 <span>
                   🎥 <kbd>화면 끌기</kbd>·<kbd>Q</kbd>

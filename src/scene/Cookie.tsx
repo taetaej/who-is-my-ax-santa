@@ -26,11 +26,12 @@ export type CookieState = {
   hp: number // ⚔️ 체력 (100 이면 체력바를 숨긴다)
   ball: number // ⛄ 굴리고 있는 눈덩이 반지름 (0 이면 없음)
   lv: number // ⭐ 레벨 (이름표에 붙는다)
+  crouch: boolean // 🙇 X 를 누르고 있는 동안 몸을 낮춘다 (눈덩이 피하기)
 }
 
 export type Pose = 'stand' | 'sit' | 'lie' | 'sled' | 'ko'
 
-export const newCookieState = (x = 0, z = 0, rot = 0): CookieState => ({ x, z, y: 0, rot, speed: 0, waveUntil: 0, say: null, pose: 'stand', cup: false, emote: null, pop: null, hp: 100, ball: 0, lv: 1 })
+export const newCookieState = (x = 0, z = 0, rot = 0): CookieState => ({ x, z, y: 0, rot, speed: 0, waveUntil: 0, say: null, pose: 'stand', cup: false, emote: null, pop: null, hp: 100, ball: 0, lv: 1, crouch: false })
 /** 머리 위에 이모지를 띄운다 */
 export const popOn = (s: CookieState, icon: string) => void (s.pop = { icon, n: (s.pop?.n ?? 0) + 1 })
 
@@ -256,6 +257,7 @@ export function Cookie({
   const ballMesh = useRef<THREE.Mesh>(null)
   const ballSpin = useRef({ x: state.current.x, z: state.current.z, a: 0 })
   const phase = useRef(0)
+  const squat = useRef(0)
 
   const lookKey = custom ? JSON.stringify(custom) : ''
   const look = useMemo(() => {
@@ -379,6 +381,15 @@ export function Cookie({
     } else {
       pg.position.set(0, 0, 0)
       pg.rotation.x = 0
+    }
+    // 🙇 웅크리기: 납작하게 몸을 낮추고 무릎을 굽힌다 (서 있을 때만, 부드럽게)
+    const sq = (squat.current += ((s.crouch && s.pose === 'stand' ? 1 : 0) - squat.current) * Math.min(1, dt * 14))
+    pg.scale.set(1 + sq * 0.12, 1 - sq * 0.42, 1 + sq * 0.12)
+    if (sq > 0.01) {
+      legL.current!.rotation.x -= sq * 0.9
+      legR.current!.rotation.x -= sq * 0.9
+      armL.current!.rotation.z = -1.05 + sq * 0.55 // 팔로 머리를 감싸듯
+      if (!waving) armR.current!.rotation.z = 1.05 - sq * 0.55
     }
     if (sled.current) sled.current.visible = s.pose === 'sled'
     if (dizzy.current) {

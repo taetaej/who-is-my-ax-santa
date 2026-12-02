@@ -58,7 +58,8 @@ import {
 
 const WALK = 3.2
 const RUN = 5.6
-const KEYS: Record<string, 'up' | 'down' | 'left' | 'right' | 'run' | 'rotL' | 'rotR'> = {
+const CROUCH_WALK = 1.4
+const KEYS: Record<string, 'up' | 'down' | 'left' | 'right' | 'run' | 'rotL' | 'rotR' | 'crouch'> = {
   KeyQ: 'rotL', // 🎥 카메라 왼쪽으로 돌기
   KeyR: 'rotR', // 🎥 카메라 오른쪽으로 돌기
   ArrowUp: 'up',
@@ -71,6 +72,7 @@ const KEYS: Record<string, 'up' | 'down' | 'left' | 'right' | 'run' | 'rotL' | '
   KeyD: 'right',
   ShiftLeft: 'run',
   ShiftRight: 'run',
+  KeyX: 'crouch', // 🙇 누르고 있는 동안 웅크리기 (Ctrl 은 Ctrl+W 로 탭이 닫혀서 X)
 }
 
 const typing = (e: KeyboardEvent) => {
@@ -344,7 +346,7 @@ export function Player({
           return
         }
         if (r) return
-        if (state.current.pose === 'stand') jumpAt.current = t
+        if (state.current.pose === 'stand' && !state.current.crouch) jumpAt.current = t
         state.current.waveUntil = t + 1.6
         say('안녕! 👋')
       }
@@ -379,6 +381,7 @@ export function Player({
   function startCharge() {
     const s = state.current
     if (s.pose !== 'stand' || ride.current || roll.current || !canThrow(s.x, s.z)) return
+    if (s.crouch) return say('일어나야 던질 수 있어요! (X 떼기) 🙇', 1.2)
     if (game.ammo < 1 && !buffOn('rapid')) return say('눈덩이가 없어요! 잠깐 기다리면 뭉쳐져요 ❄️', 1.4)
     chargeFrom.current = clock.elapsedTime
   }
@@ -387,7 +390,7 @@ export function Player({
     chargeFrom.current = null
     game.charge = -1
     const s = state.current
-    if (from === null || s.pose !== 'stand' || !canThrow(s.x, s.z) || (game.ammo < 1 && !buffOn('rapid'))) return
+    if (from === null || s.pose !== 'stand' || s.crouch || !canThrow(s.x, s.z) || (game.ammo < 1 && !buffOn('rapid'))) return
     const t = clock.elapsedTime
     const rapid = buffOn('rapid')
     if (t - thrownAt.current < (rapid ? 0.12 : THROW_COOLDOWN)) return
@@ -799,8 +802,10 @@ export function Player({
     }
 
     const rl = roll.current
+    // 🙇 X 를 누르고 있는 동안 웅크린다: 느리게 걷고, 달리기·던지기는 안 된다
+    s.crouch = h.has('crouch') && s.pose === 'stand' && !r && !rl
     if (s.pose === 'stand' && !r) {
-      const speed = (len ? (h.has('run') ? RUN : WALK) : 0) * (rl ? rollSpeed(rl.r) : 1)
+      const speed = (len ? (s.crouch ? CROUCH_WALK : h.has('run') ? RUN : WALK) : 0) * (rl ? rollSpeed(rl.r) : 1)
       if (len) {
         dx /= len
         dz /= len

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CookieState } from './Cookie'
 import { FIELD, TARGETS, inSnowField, receive, snow, spawnBall, stepSnow, throwBall } from './snowball'
 
-const newCookieState = (x = 0, z = 0): CookieState => ({ x, z, y: 0, rot: 0, speed: 0, waveUntil: 0, say: null, pose: 'stand', cup: false, emote: null, pop: null, hp: 100, ball: 0, lv: 1 })
+const newCookieState = (x = 0, z = 0): CookieState => ({ x, z, y: 0, rot: 0, speed: 0, waveUntil: 0, say: null, pose: 'stand', cup: false, emote: null, pop: null, hp: 100, ball: 0, lv: 1, crouch: false })
 const run = (secs: number) => {
   for (let t = 0; t < secs; t += 1 / 60) stepSnow(1 / 60)
 }
@@ -105,5 +105,25 @@ describe('☃️ 눈싸움', () => {
     expect(padState(0, now).visible).toBe(false)
     expect(PADS).toHaveLength(4)
     snow.feed = null
+  })
+})
+
+describe('🙇 웅크리기', () => {
+  it('높게 날아오는 눈덩이는 웅크리면 머리 위로 지나가고, 서 있으면 맞는다', () => {
+    const run = (crouch: boolean) => {
+      snow.balls = []
+      snow.peers.clear()
+      let hit = false
+      const me = { id: 1, name: '나', s: { ...newCookieState(200, 202.6), crouch } }
+      snow.me = me
+      snow.hurt = () => ((hit = true), { ko: false })
+      spawnBall(200, 200, 0, 2, '친구', false, 0)
+      for (let i = 0; i < 120 && snow.balls.length; i++) stepSnow(1 / 60)
+      snow.me = null
+      snow.hurt = null
+      return hit
+    }
+    expect(run(false)).toBe(true)
+    expect(run(true)).toBe(false)
   })
 })

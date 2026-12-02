@@ -30,6 +30,7 @@ type Presence = {
   hp: number // ⚔️ 체력
   ball: number // ⛄ 굴리는 눈덩이 반지름
   lv: number // ⭐ 레벨
+  crouch?: boolean // 🙇 웅크림 (예전 화면은 안 보낸다)
 }
 
 declare global {
@@ -135,6 +136,7 @@ export function LivePublisher({ state, look }: { state: MutableRefObject<CookieS
       hp: Math.round(s.hp),
       ball: Math.round(s.ball * 100) / 100,
       lv: s.lv,
+      crouch: s.crouch,
     }
     const key = JSON.stringify(p)
     if (key === last.current) return
@@ -255,6 +257,7 @@ function Peer({ connectionId }: { connectionId: number }) {
     s.hp = p.hp ?? 100
     s.ball = p.ball ?? 0
     s.lv = p.lv ?? 1
+    s.crouch = !!p.crouch
   })
 
   if (!other.id) return null
