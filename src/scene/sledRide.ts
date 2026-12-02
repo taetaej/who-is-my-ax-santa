@@ -12,7 +12,7 @@ export const READY_SECS = 2.5 // 힘 모으는 시간
 export const CLIMB_SPEED = 4.2 // 계단 오르는 속도 (m/초)
 export const POWER_TAP = 0.25 // Space 한 번에 모이는 힘 (2.5초에 16번 누르면 풀파워)
 export const POWER_MAX = 4
-export const SLED_FAR = 90 // 기록 최댓값 (우주로 날아가도 여기까지만 센다)
+export const SLED_FAR = 150 // 기록 최댓값 (우주로 날아가도 여기까지만 센다). 12/2: 90 → 150 (우주 부스터·아이템)
 const FLAT = 1.9 // 평지 마찰
 const SPACE_G = 2.6 // 🌌 우주는 중력이 약하다
 const SPACE_KICK = 0.9 // 우주 점프대 끝에서 위로 튀는 비율 (12/2: 0.55 → 0.9, 바닥으로 떨어지는 것 같지 않게 위로 솟는다)
@@ -21,6 +21,20 @@ export const SPACE_TAP = 0.6 // 🚀 우주에서 Space 한 번 = 위로 부스�
 export const SPACE_FUEL = 8 // 부스터 연료 (초). 우주에 들어가고 이만큼 지나면 더는 안 뜬다
 const SPACE_VY_MAX = 3.2 // 부스터로 오르는 최고 속도
 const SPACE_TOP = 9 // 부스터로 오를 수 있는 높이 (화면 밖으로 사라지지 않게)
+
+/** 🌌 우주에 떠 있는 아이템. 모두 같은 자리 (공평하게). ⛽ 연료 = 부스터 연료 채우기, ⭐ 별 = 앞으로 빨라지기 */
+export type SpaceItem = { s: number; w: number; h: number; kind: 'fuel' | 'star' }
+export const SPACE_ITEMS: readonly SpaceItem[] = Array.from({ length: 22 }, (_, i) => ({
+  s: SPACE_AT + 5 + i * 5.5,
+  w: Math.round(Math.sin(i * 2.1) * 2.2 * 10) / 10,
+  h: Math.round((4 + Math.sin(i * 1.3) * 2.6) * 10) / 10,
+  kind: i % 3 === 2 ? 'star' : 'fuel',
+}))
+export const ITEM_R = 1.0 // 이 거리 안에 들어오면 먹는다
+export const FUEL_REFILL = 2.5 // ⛽ 하나 = 연료 2.5초
+export const STAR_BOOST = 0.6 // ⭐ 하나 = 앞으로 이만큼 빨라진다 (m/초)
+/** 지금 내가 타는 판에서 먹은 아이템 (그리는 쪽이 먹은 건 숨긴다). 안 타면 null */
+export const spaceRide: { got: boolean[] | null } = { got: null }
 export const BUMP_R = 0.95 // 썰매끼리 이 거리면 쿵
 export const STEER = 3.0 // ←→ 로 옆으로 가는 빠르기 (m/초)
 const PILLOW_R = 0.8 // 범퍼 눈더미에 이 거리면 통!
@@ -49,6 +63,8 @@ export type Ride = {
   pillowed: boolean // 이번 프레임에 범퍼에 튕겼다
   obs: readonly SledObstacle[] // 🎲 이번에 탈 장애물 배치 (출발할 때 정한다)
   spaceT: number // 🌌 우주에서 보낸 시간 (부스터 연료)
+  got: boolean[] // 이번 판에 먹은 우주 아이템 (SPACE_ITEMS 순서)
+  picked: SpaceItem['kind'] | null // 이번 프레임에 먹은 것 (말풍선용)
 }
 
 export const newRide = (s: number, t: number, w = 0, lane = 0, obs: readonly SledObstacle[] = SLED_OBSTACLES): Ride => ({
@@ -71,6 +87,8 @@ export const newRide = (s: number, t: number, w = 0, lane = 0, obs: readonly Sle
   pillowed: false,
   obs,
   spaceT: 0,
+  got: SPACE_ITEMS.map(() => false),
+  picked: null,
 })
 
 /** 지금 자리 → 계단 아래 → 계단 꼭대기 → 나무 다리 건너 출발선의 내 줄 */
@@ -126,6 +144,7 @@ export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'cr
   const flat = r.s > SLED.len
   r.landed = false
   r.pillowed = false
+  r.picked = null
   if (r.air > 0 || r.vy > 0 || r.s > SPACE_AT) {
     // 공중: 마찰 없이 날아간다
     const space = r.s > SPACE_AT
@@ -135,6 +154,15 @@ export function stepDown(r: Ride, dt: number, side: number): 'go' | 'stop' | 'cr
       // 🌌 우주: 땅이 없다. 충분히 떨어지면 끝 (Space 연타로 부스터를 쓰면 오래 난다 → spaceTap)
       r.spaceT += dt
       if (r.air < SPACE_FALL) return 'space'
+      // ⛽⭐ 아이템 먹기
+      SPACE_ITEMS.forEach((it, i) => {
+        if (r.got[i] || Math.abs(it.s - r.s) > ITEM_R) return
+        if (Math.hypot(it.s - r.s, it.w - r.w, it.h - r.air) > ITEM_R) return
+        r.got[i] = true
+        r.picked = it.kind
+        if (it.kind === 'fuel') r.spaceT = Math.max(0, r.spaceT - FUEL_REFILL)
+        else r.v += STAR_BOOST
+      })
     } else if (r.air <= 0) {
       r.air = 0
       r.vy = 0

@@ -4,8 +4,8 @@
 // ── 기록 ──────────────────────────────────────────────────────
 export type RecordKind = 'sled' | 'roll'
 export const RECORD_KINDS: readonly RecordKind[] = ['sled', 'roll']
-/** 기록 최댓값: 이보다 크면 서버가 거른다. 썰매 = m (우주로 날아가도 90m 까지, sled.test.ts 가 확인), 눈굴리기 = 눈덩이 지름 cm */
-export const RECORD_MAX: Record<RecordKind, number> = { sled: 90, roll: 400 }
+/** 기록 최댓값: 이보다 크면 서버가 거른다. 썰매 = m (우주로 날아가도 150m 까지, sled.test.ts 가 확인), 눈굴리기 = 눈덩이 지름 cm */
+export const RECORD_MAX: Record<RecordKind, number> = { sled: 150, roll: 400 }
 /** 🔒 기록을 이보다 자주 올리면 서버가 거른다 (초). 썰매 한 판 = 계단 + 힘 모으기 + 내려오기라 10초는 넘는다, 눈굴리기 = 40초 */
 export const RECORD_GAP: Record<RecordKind, number> = { sled: 7, roll: 25 }
 

@@ -54,7 +54,7 @@ describe('💬 반응', () => {
 })
 
 import { RECORD_MAX } from '../gameRules'
-import { POWER_MAX, SLED_FAR, bump, newRide, sledDistance, spaceTap, stepDown } from './sledRide'
+import { POWER_MAX, SLED_FAR, SPACE_ITEMS, bump, newRide, sledDistance, spaceTap, stepDown } from './sledRide'
 import { SLED_JUMPS, SLED_OBSTACLES, SPACE_AT, sledLocal } from './world'
 
 /** 꼭대기에서 출발해 끝날 때까지. slalom = 눈사람·선물상자가 앞에 있을 때만 살짝 비켜 가기 (사람처럼). push = 비탈에서 뒤에서 박힌 힘 */
@@ -112,13 +112,30 @@ describe('🛷 썰매 기록', () => {
     expect(fly.dist).toBeGreaterThan(SPACE_AT + 3)
     expect(fly.dist).toBeLessThanOrEqual(SLED_FAR)
   })
-  it('🚀 우주에서 Space 연타하면 위로 솟고 더 오래 날아 더 멀리 가지만, 연료가 있어 90m 를 넘지 않는다', () => {
+  it('🚀 우주에서 Space 연타하면 위로 솟고 더 오래 날아 더 멀리 가지만, 연료가 있어 최댓값을 넘지 않는다', () => {
     const coast = slide(POWER_MAX, true, 1.9, 1.6)
     const mash = slide(POWER_MAX, true, 1.9, 1.6, 8)
     expect(mash.res).toBe('space')
     expect(mash.maxAir).toBeGreaterThan(coast.maxAir + 3)
     expect(mash.dist).toBeGreaterThan(coast.dist + 8)
     expect(slide(POWER_MAX, true, 1.9, 6, 12).dist).toBeLessThanOrEqual(SLED_FAR)
+  })
+  it('⛽ 우주 아이템: 연료는 부스터를 다시 채우고 ⭐ 별은 빨라진다. 한 판에 한 번씩만', () => {
+    const it0 = SPACE_ITEMS[0]
+    const r = newRide(it0.s - 0.05, 0, it0.w, it0.w)
+    r.phase = 'down'
+    r.w = it0.w
+    r.air = it0.h
+    r.v = 2
+    r.spaceT = 5
+    stepDown(r, 1 / 60, 0)
+    expect(r.picked).toBe('fuel')
+    expect(r.spaceT).toBeLessThan(3)
+    expect(r.got[0]).toBe(true)
+    r.spaceT = 5
+    stepDown(r, 1 / 60, 0)
+    expect(r.picked).toBe(null) // 두 번은 못 먹는다
+    expect(SPACE_ITEMS.some((x) => x.kind === 'star')).toBe(true)
   })
   it('썰매끼리 부딪히면 옆으로 튕기고, 뒤에서 박은 쪽은 느려진다', () => {
     const r = newRide(3, 0)

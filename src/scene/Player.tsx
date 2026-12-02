@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { Look } from '../look'
 import { Cookie, newCookieState, popOn, type CookieState } from './Cookie'
-import { CLIMB_SPEED, POWER_MAX, POWER_TAP, READY_SECS, alongPath, bump, fairLayout, newRide, pickLane, shiftLane, sledDistance, spaceTap, stepDown, type Ride } from './sledRide'
+import { CLIMB_SPEED, POWER_MAX, POWER_TAP, READY_SECS, alongPath, bump, fairLayout, newRide, pickLane, shiftLane, sledDistance, spaceRide, spaceTap, stepDown, type Ride } from './sledRide'
 import { game, recordStore } from './game'
 import { BIG_SHOTS, BUFF_SECS, HEAL_HP, PADS, PICK_R, POWER_INFO, buff, buffOn, markPicked, nowSec, padState } from './powerups'
 import { inArena } from './world'
@@ -649,6 +649,7 @@ export function Player({
     if (!r) {
       game.sledCharge = null
       game.sledLive = null
+      spaceRide.got = null
     }
     if (r) {
       if (r.phase === 'up') {
@@ -719,6 +720,14 @@ export function Player({
         }
         if (r.s > SPACE_AT && r.spaceT === 0) say('우주로오오~~ 🌌🚀 Space 연타!!', 2)
         else if (r.air > 0.3 && s.say?.startsWith('슈') !== true) say('슈우웅~ 🚀', 0.8)
+        spaceRide.got = r.got
+        if (r.picked === 'fuel') {
+          popOn(s, '⛽')
+          say('연료 충전! ⛽ Space 연타!', 1)
+        } else if (r.picked === 'star') {
+          popOn(s, '⭐')
+          say('별 먹고 슝~ ⭐💨', 1)
+        }
         if (r.pillowed) {
           popOn(s, '💥')
           say(['통! 🎈', '뽀잉~ 🎈', '으악 튕겼다 💫'][Math.floor(Math.random() * 3)], 1)
@@ -728,6 +737,7 @@ export function Player({
           say(['착지! ✨', '10점 만점에 10점 🏅', '쿵! 살았다 😅'][Math.floor(Math.random() * 3)], 1.2)
         }
         if (res !== 'go') {
+          spaceRide.got = null
           ride.current = null
           game.sledLive = null
           s.pose = 'stand'
@@ -753,7 +763,7 @@ export function Player({
         }
       }
       game.sledCharge = r.phase === 'ready' ? { power: r.power / POWER_MAX, left: Math.max(0, READY_SECS - (t - r.at)), taps: r.taps } : null
-      setPrompt(r.phase === 'down' && r.s > SPACE_AT ? '🚀 Space 연타로 부스터! 오래 날수록 기록이 늘어요' : r.phase === 'down' ? '←→ 눈사람·선물상자 피하기! 썰매끼리 쿵 💥' : r.phase === 'up' ? '🪜 계단 올라가는 중…' : r.phase === 'ready' ? '←→ 출발 줄 옮기기' : null)
+      setPrompt(r.phase === 'down' && r.s > SPACE_AT ? '🚀 Space 연타 부스터 · ←→ 로 ⛽ 연료·⭐ 별 먹기!' : r.phase === 'down' ? '←→ 눈사람·선물상자 피하기! 썰매끼리 쿵 💥' : r.phase === 'up' ? '🪜 계단 올라가는 중…' : r.phase === 'ready' ? '←→ 출발 줄 옮기기' : null)
     }
 
     // ⚔️ 체력·눈덩이·기절 (매 프레임)

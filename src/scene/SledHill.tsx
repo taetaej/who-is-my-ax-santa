@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RecordBoard } from './Boards'
 import { recordStore } from './game'
@@ -6,7 +7,7 @@ import { TextSign } from './TextSign'
 import { M } from './materials'
 import { Snowman } from './props'
 import { SpotLabel } from './Spots'
-import { fairLayout } from './sledRide'
+import { SPACE_ITEMS, fairLayout, spaceRide } from './sledRide'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BRIDGE_Y, SLED, SLED_JUMPS, SLED_ROT, SLED_SHUFFLE_MS, SPACE_AT, STAIRS, groundY, sledPoint, sledProfile, sledSeed, snowHeight, stairY } from './world'
 
@@ -206,6 +207,52 @@ function Bumper() {
   )
 }
 
+// ⛽⭐ 우주 아이템: 빙글빙글 돌며 둥실. 이번 판에 먹은 건 숨긴다 (내 화면에서만)
+const FUEL_RED = new THREE.MeshStandardMaterial({ color: '#ff4a3a', emissive: '#ff2a1a', emissiveIntensity: 0.6, roughness: 0.35 })
+const FUEL_CAP = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb000', emissiveIntensity: 0.8, roughness: 0.3 })
+const STAR_GLOW = new THREE.MeshStandardMaterial({ color: '#fff3b0', emissive: '#ffd84a', emissiveIntensity: 2.2, toneMapped: false })
+function SpaceItems() {
+  const refs = useRef<(THREE.Group | null)[]>([])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    SPACE_ITEMS.forEach((it, i) => {
+      const g = refs.current[i]
+      if (!g) return
+      g.visible = !spaceRide.got?.[i]
+      g.rotation.y = t * 2 + i
+      g.position.y = it.h + Math.sin(t * 2 + i) * 0.12
+    })
+  })
+  return (
+    <>
+      {SPACE_ITEMS.map((it, i) => {
+        const p = sledPoint(it.s, it.w)
+        return (
+          <group key={i} ref={(g) => void (refs.current[i] = g)} position={[p.x, it.h, p.z]}>
+            {it.kind === 'fuel' ? (
+              <>
+                <mesh material={FUEL_RED}>
+                  <cylinderGeometry args={[0.18, 0.18, 0.4, 14]} />
+                </mesh>
+                <mesh position={[0, 0.25, 0]} material={FUEL_CAP}>
+                  <cylinderGeometry args={[0.07, 0.07, 0.1, 10]} />
+                </mesh>
+                <mesh rotation={[Math.PI / 2, 0, 0]} material={FUEL_CAP}>
+                  <torusGeometry args={[0.19, 0.025, 6, 18]} />
+                </mesh>
+              </>
+            ) : (
+              <mesh material={STAR_GLOW} scale={[1, 1, 0.45]}>
+                <octahedronGeometry args={[0.3, 0]} />
+              </mesh>
+            )}
+          </group>
+        )
+      })}
+    </>
+  )
+}
+
 const NEON = new THREE.MeshStandardMaterial({ color: '#36d6ff', emissive: '#36d6ff', emissiveIntensity: 1.2, roughness: 0.3 })
 const SPONSOR_S = 12.6 // 비탈 끝 바로 지나서 (점프대 앞)
 const SPONSOR_POLE = new THREE.MeshStandardMaterial({ color: '#ffcf4a', roughness: 0.35, metalness: 0.5 })
@@ -383,6 +430,7 @@ export function SledHill({ boards = false }: { boards?: boolean }) {
       <SpotLabel position={[label.x, SLED.h + 3.6, label.z]} text="🛷 AX 썰매 레이스 · 여럿이 같이!" />
       <SpotLabel position={[gate.x, 1.4, gate.z]} text="🛷 타는 곳 · 🪜 계단으로" />
       {boards && <RecordFlags />}
+      <SpaceItems />
       {boards && <RecordBoard kind="sled" footer={`Space 연타 · ←→ 줄 고르기 · 🎲 장애물은 ${SLED_SHUFFLE_MS / 60_000}분마다 바뀌어요`} position={[board.x, 0, board.z]} rotation={0.2} />}
     </group>
   )
