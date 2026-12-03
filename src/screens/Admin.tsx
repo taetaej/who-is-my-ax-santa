@@ -221,9 +221,17 @@ function CardRow({ card, onSaved }: { card: AwardCardRow & { name: string }; onS
 }
 
 // 보물찾기 현황: 선물을 전달해야 하니 누가 어떤 선물을 찾았는지 보여 준다
+// 🤫 운영자도 같이 찾으며 즐기도록, 아직 아무도 못 찾은 자리는 가려 둔다.
+// 정말 못 찾는 분이 있을 때만 🆘 로 한 자리씩 연다 (정해진 말을 적어야 열림, 새로고침하면 다시 가려짐).
+const SOS_WORD = '못 찾겠어요'
 function TreasureAdmin() {
   const [data, setData] = useState<AdminTreasure | null>(null)
   const [error, setError] = useState('')
+  const [opened, setOpened] = useState<Set<string>>(new Set())
+  const sos = (id: string) => {
+    const said = window.prompt(`🆘 정말 아무도 못 찾을 때만 열어 주세요!\n운영자도 같이 찾는 재미를 지키려고 가려 뒀어요.\n\n열려면 "${SOS_WORD}" 라고 적어 주세요.`)
+    if (said?.trim() === SOS_WORD) setOpened((o) => new Set(o).add(id))
+  }
   useEffect(() => {
     api.adminTreasure().then(setData, (e: Error) => setError(e.message))
   }, [])
@@ -238,6 +246,7 @@ function TreasureAdmin() {
         {data.phase === 'READY' ? ' (지금은 아직 숨겨져 있어요)' : ''}, 12/14부터는 남은 상자가 반짝이며 엘프가 위치 힌트를 줘요. 진짜 자리와 등수는{' '}
         <code>server/treasure.ts</code>, 등수별 선물 이름과 숨긴 위치는 <code>src/treasure.ts</code> 에서 바꿔요.
       </p>
+      <p className="muted">🤫 운영자도 같이 찾을 수 있게 아직 안 찾은 자리는 가려 뒀어요. 누가 찾으면 그 자리가 열려요. 정말 못 찾는 분이 있을 때만 🆘 를 눌러 주세요.</p>
       <table>
         <thead>
           <tr>
@@ -251,7 +260,18 @@ function TreasureAdmin() {
           {data.boxes.map((b) => (
             <tr key={b.id}>
               <td>{tierOf(b.tier).label}</td>
-              <td>{b.place}</td>
+              <td>
+                {b.finder || opened.has(b.id) ? (
+                  b.place
+                ) : (
+                  <span className="sos-place">
+                    <span className="muted">🤫 ●●●●</span>
+                    <button className="ghost small" onClick={() => sos(b.id)}>
+                      🆘 위치 보기
+                    </button>
+                  </span>
+                )}
+              </td>
               <td>{b.gift}</td>
               <td className={b.finder ? 'ok-text' : 'muted'}>{b.finder ? `${b.finder} · ${time(b.at!)}` : '아직'}</td>
             </tr>
