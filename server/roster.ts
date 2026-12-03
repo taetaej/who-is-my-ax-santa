@@ -5,3 +5,5 @@ export const ROSTER = [
 ] as const
 
 export const ADMIN_NAME = '신지아'
+/** 운영 화면을 같이 쓰는 사람 (서버가 켜질 때마다 DB 의 is_admin 을 이 명단에 맞춘다) */
+export const ADMINS: readonly string[] = [ADMIN_NAME, '서보라']

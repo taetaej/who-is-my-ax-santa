@@ -1,4 +1,4 @@
-import { ROSTER, ADMIN_NAME } from './roster.js'
+import { ROSTER, ADMINS } from './roster.js'
 
 /**
  * DB 접근 계층.
@@ -186,9 +186,11 @@ async function migrate(q: Query) {
   for (const name of ROSTER) {
     await q(`insert into players (name, is_admin) values ($1, $2) on conflict (name) do nothing`, [
       name,
-      name === ADMIN_NAME,
+      ADMINS.includes(name),
     ])
   }
+  // 🛠 운영자 명단이 바뀌면 이미 있는 사람에게도 반영 (insert 는 처음 한 번만이라서)
+  await q(`update players set is_admin = (name = any($1::text[])) where is_admin <> (name = any($1::text[]))`, [ADMINS])
 }
 
 export type Phase = 'READY' | 'ACTIVE' | 'REVEAL'
