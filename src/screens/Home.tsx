@@ -6,7 +6,7 @@ import { dayLabel } from './Calendar'
 import { SecretName } from './SecretName'
 
 // H0 마을 홈 / P0-2 시작 대기 / H1·H2 마니또 개봉과 카드 (연출은 자리만 잡아 둠)
-export function Home({ me, onChange, onEditProfile }: { me: Me; onChange: () => void; onEditProfile: () => void }) {
+export function Home({ me, onChange, onEditProfile }: { me: Me; onChange: () => void; onEditProfile?: () => void }) {
   const [manito, setManito] = useState<Manito | null>(null)
   const [error, setError] = useState('')
 
@@ -19,7 +19,7 @@ export function Home({ me, onChange, onEditProfile }: { me: Me; onChange: () => 
       <div className="panel">
         <h2>산타 발표는 {dayLabel(MATCH_DAY)}!</h2>
         <p>그날 내가 산타가 되어 몰래 챙길 사람이 정해져요. 그 전까지는 오프닝 주간, 마을에서 놀면서 기다려요 🌱</p>
-        {!me.profile && (
+        {!me.profile && onEditProfile && (
           <>
             <p className="hint">그 전에 내 프로필을 적어 주세요. 나를 챙길 산타에게 큰 도움이 돼요.</p>
             <button className="primary" onClick={onEditProfile}>프로필 쓰러 가기</button>

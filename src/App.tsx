@@ -218,6 +218,7 @@ export function App() {
         me={me}
         onLogin={refresh}
         onLogout={logout}
+        onChange={refresh}
         onTreeChange={() => {
           void loadTree()
           void refresh()
